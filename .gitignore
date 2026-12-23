@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env*
+*.sqlite*
+*.db*
+*.log
+*.pdf
+*.doc*
+*.zip
+*.pem
+*.key
+.DS_Store
+data/
+uploads/
+backups/
+coverage/
+test-results/
