@@ -199,7 +199,7 @@ select {
 }
 .lanes {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   width: max-content;
   padding-right: 3vw;
   min-height: 100%;
@@ -215,12 +215,13 @@ section h3 {
 }
 .lane {
   background: #eef1f6;
-  padding: 0 11px 12px;
+  padding: 0 9px 12px;
   border-radius: 13px;
-  width: clamp(282px, 22.5vw, 385px);
+  width: clamp(242px, calc(18.8vw - 10px), 318px);
 }
 .over {
   background: #d7f3ed;
+  box-shadow: inset 0 0 0 2px #087f73;
 }
 .lanehead {
   height: 54px;
@@ -255,7 +256,10 @@ section h3 {
   text-align: left;
   background: white;
   margin-bottom: 11px;
-  padding: 16px;
+  padding: 13px;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
   color: #1d293e;
   box-shadow: 0 2px 4px #27395c08;
   overflow-wrap: anywhere;
@@ -494,4 +498,27 @@ a {
     padding: 12px;
     gap: 4px;
   }
+}
+
+.card .row {
+  touch-action: none;
+  gap: 6px;
+  -webkit-touch-callout: none;
+}
+.card .grip {
+  color: #76869a;
+  width: 16px;
+  height: 20px;
+  margin-left: -6px;
+}
+.card.moving {
+  opacity: 0.36;
+  cursor: grabbing;
+}
+.card.preview {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0.94;
+  box-shadow: 0 8px 24px #24374c33;
 }

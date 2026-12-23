@@ -79,3 +79,47 @@ test("persistence, revision conflicts, attachment backup and request guard", asy
     copy.close();
   }
 });
+test("retired stages are backed up and archived once with history and files", () => {
+  const dir = mkdtempSync(tmpdir() + "/stages-");
+  const old = create(dir).db;
+  old.exec("PRAGMA user_version=1");
+  const stages = [
+    "Resume Not Selected",
+    "No Response",
+    "Offer Accepted",
+    "Applied",
+  ];
+  for (const stage of stages)
+    old
+      .prepare("INSERT INTO jobs(body) VALUES(?)")
+      .run(JSON.stringify({ stage, title: "QA" }));
+  old.exec("INSERT INTO files(job,name,content) VALUES(1,'example.txt',X'61')");
+  old.close();
+  const read = (db) =>
+    db
+      .prepare("SELECT body FROM jobs ORDER BY id")
+      .all()
+      .map((r) => JSON.parse(r.body).stage);
+  create(dir).db.close();
+  const db = create(dir).db;
+  assert.deepEqual(read(db), ["Archived", "Archived", "Archived", "Applied"]);
+  assert.deepEqual(
+    db
+      .prepare("SELECT body FROM events ORDER BY id")
+      .all()
+      .map((e) => e.body),
+    stages.slice(0, 3).map((s) => s + " → Archived (stage retired)"),
+  );
+  assert.equal(
+    db.prepare("SELECT hex(content) AS data FROM files").get().data,
+    "61",
+  );
+  db.close();
+  const backups = readdirSync(dir).filter((n) =>
+    n.startsWith("before-stage-update-"),
+  );
+  assert.equal(backups.length, 1);
+  const snapshot = new DatabaseSync(dir + "/" + backups[0], { readOnly: true });
+  assert.deepEqual(read(snapshot), stages);
+  snapshot.close();
+});

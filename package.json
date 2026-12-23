@@ -1,13 +1,14 @@
 {
   "name": "jobtracker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "tsc && vite build",
     "start": "npm run build && node server.mjs",
     "demo": "npm run build && node server.mjs --demo",
-    "e2e": "node tests/browser.mjs"
+    "e2e": "node tests/browser.mjs",
+    "test:drag": "node tests/drag.mjs"
   },
   "keywords": [],
   "author": "",
