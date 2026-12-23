@@ -6,15 +6,38 @@ const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const children = (node, tag) =>
   Array.from(node.getElementsByTagNameNS(ns, tag));
 const textNodes = (p) => children(p, "t");
+// Keep Word's structural separators separate from editable runs.
+function segments(p) {
+  const parts = [{ nodes: [], prefix: "" }];
+  for (const node of children(p, "*")) {
+    if (node.localName === "t") parts.at(-1).nodes.push(node);
+    else if (
+      node.parentNode.localName === "r" &&
+      ["tab", "br", "cr"].includes(node.localName)
+    )
+      parts.push({ nodes: [], prefix: node.localName === "tab" ? "\t" : "\n" });
+  }
+  return parts;
+}
+const content = (nodes) => nodes.map((n) => n.textContent).join("");
 const text = (p) =>
-  textNodes(p)
-    .map((n) => n.textContent)
+  segments(p)
+    .map((part) => part.prefix + content(part.nodes))
     .join("");
-
-// Route unchanged words back to their original Word runs, retaining inline styling.
 function rewrite(p, value) {
-  const nodes = textNodes(p);
-  const source = text(p);
+  const parts = segments(p);
+  const values = value.split(/[\t\n]/);
+  if (
+    value &&
+    parts.map((x) => x.prefix).join("") !== value.replace(/[^\t\n]/g, "")
+  )
+    throw Error("Word separators changed");
+  parts.forEach(({ nodes }, i) => rewriteRuns(nodes, values[i] ?? ""));
+}
+// Route unchanged words back to their original Word runs, retaining inline styling.
+function rewriteRuns(nodes, value) {
+  const source = content(nodes);
+  if (!nodes.length && value) throw Error("No text run at Word separator");
   if (value === source) return;
   const output = nodes.map(() => "");
   let index = 0,
@@ -48,7 +71,12 @@ function sibling(p, value) {
   const doc = p.ownerDocument;
   const next = doc.createElementNS(ns, "w:p");
   const props = children(p, "pPr")[0];
-  if (props) next.appendChild(props.cloneNode(true));
+  if (props) {
+    const copy = props.cloneNode(true);
+    for (const section of children(copy, "sectPr"))
+      section.parentNode.removeChild(section);
+    next.appendChild(copy);
+  }
   const run = doc.createElementNS(ns, "w:r");
   const rPr = children(
     textNodes(p).find((n) => n.textContent.trim()).parentNode,
@@ -82,10 +110,13 @@ export async function template(buffer) {
         seen.add(id);
         const parent = p.parentNode;
         const anchor = p.nextSibling;
+        const section = children(p, "sectPr")[0];
+        let added;
         for (const addition of after) {
           if (addition.trim())
-            parent.insertBefore(sibling(p, addition.trim()), anchor);
+            added = parent.insertBefore(sibling(p, addition.trim()), anchor);
         }
+        if (added && section) children(added, "pPr")[0].appendChild(section);
         if (replacement === null) continue;
         if (replacement === "") {
           if (parent.localName === "tc" || children(p, "sectPr").length)

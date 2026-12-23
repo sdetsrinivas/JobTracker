@@ -66,3 +66,20 @@ test("Word edits preserve centered contact block, inline styles, bullets and doc
   assert.doesNotMatch(xml, /Remove this/);
   assert.equal((await template(original)).lines.at(-1).text, "Remove this");
 });
+test("dates stay tab-separated and inserting before a section end retains one break", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>QA</w:t><w:tab/><w:t>2025</w:t><w:br/><w:t>Canada</w:t></w:r></w:p></w:body></w:document>',
+  );
+  const doc = await template(await zip.generateAsync({ type: "nodebuffer" }));
+  assert.equal(doc.lines[0].text, "QA\t2025\nCanada");
+  const result = await doc.render([
+    { id: 0, replacement: "QA Lead\t2025\nCanada", after: ["New detail"] },
+  ]);
+  const updated = await JSZip.loadAsync(result);
+  const xml = await updated.file("word/document.xml").async("string");
+  assert.equal(xml.match(/<w:sectPr/g)?.length, 1);
+  assert(xml.indexOf("QA Lead") < xml.indexOf("<w:sectPr"));
+  assert.equal((await template(result)).lines[0].text, "QA Lead\t2025\nCanada");
+});

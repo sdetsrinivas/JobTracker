@@ -26,6 +26,7 @@ const { app, db } = create(
     settings.push(options);
     calls.push(input);
     if (input.instructions === "Fail") throw Error("Offline");
+    if (!input.paragraphs) return draft;
     const target = input.paragraphs.find((p) =>
       p.text.includes("Built Playwright"),
     );
@@ -177,6 +178,23 @@ try {
   await save("Save & tailor");
   await card.getByText(/Draft failed/).waitFor();
   assert.equal(calls.length, 3);
+  const us = page.locator(".card").filter({ hasText: "Lattice Bay" });
+  await us.click();
+  await page.getByLabel("Stage").selectOption("Can Do");
+  await page.getByLabel("Master résumé").selectOption("2");
+  await instruction("Tailor my API skills");
+  await btn("Save & tailor").click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "approve the simple PDF" })
+    .waitFor();
+  assert.equal(calls.length, 3);
+  await page
+    .getByRole("checkbox", { name: /Use a simple Word layout/ })
+    .check();
+  await save("Save & tailor");
+  await us.getByText(/Word v1/).waitFor();
+  assert.equal(calls.length, 4);
   console.log(
     "Library, PDF and DOCX import, instruction gate, two drafts, recovery and no replay passed",
   );
