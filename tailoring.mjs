@@ -1,3 +1,4 @@
+import { template } from "./word-template.mjs";
 import { extract, word, generationFlags } from "./resume.mjs";
 import { markets } from "./model.mjs";
 
@@ -71,11 +72,17 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
     if (!request || !["New", "Review", "Can Do"].includes(data.stage)) return;
     generationFlags(data, models);
     const master = db
-      .prepare("SELECT id,text FROM masters WHERE id=? AND market=?")
+      .prepare(
+        "SELECT id,text,name,content FROM masters WHERE id=? AND market=?",
+      )
       .get(data.master, data.market);
     if (!master || !data.description)
       throw Error(
         "Select a master résumé for this market and enter the job description first.",
+      );
+    if (/\.pdf$/i.test(master.name) && data.pdfLayout !== data.master)
+      throw Error(
+        "Select a Word master to preserve formatting or approve the simple PDF conversion layout.",
       );
     if (data.stage === "Can Do") return { master, instructions: request };
   }
@@ -100,12 +107,21 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
       const options = { model: data.model, effort: data.effort };
       const previous =
         last?.master === master.id ? JSON.parse(last.body) : undefined;
+      // Older drafts used the generated layout. Start from the original DOCX for those.
+      const source = previous?.edits
+        ? db.prepare("SELECT content FROM files WHERE id=?").get(last.file)
+            .content
+        : master.content;
+      const original = /\.docx$/i.test(master.name)
+        ? await template(source)
+        : null;
       const result = await generate(
         {
           job: { company, title, market, description },
           instructions,
           master: master.text,
-          previous: previous && {
+          paragraphs: original?.lines,
+          previous: previous?.sections && {
             name: previous.name,
             contact: previous.contact,
             sections: previous.sections,
@@ -113,7 +129,9 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
         },
         options,
       );
-      const content = await word(result);
+      const content = original
+        ? await original.render(result.edits)
+        : await word(result);
       const { matched, missing } = result;
       const total = matched.length + missing.length;
       const score = total ? Math.round((matched.length * 100) / total) : null;

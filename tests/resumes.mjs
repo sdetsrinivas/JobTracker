@@ -26,7 +26,20 @@ const { app, db } = create(
     settings.push(options);
     calls.push(input);
     if (input.instructions === "Fail") throw Error("Offline");
-    return draft;
+    const target = input.paragraphs.find((p) =>
+      p.text.includes("Built Playwright"),
+    );
+    return {
+      edits: [
+        {
+          id: target.id,
+          replacement: "Built Playwright tests for web applications.",
+          after: [],
+        },
+      ],
+      matched: draft.matched,
+      missing: draft.missing,
+    };
   },
   [
     { id: "gpt-6.3-astra", levels: ["medium", "high", "persistent"] },
@@ -129,8 +142,12 @@ try {
   await card.dragTo(page.locator(".lanehead").nth(1));
   await card.getByText(/Word v2/).waitFor();
   assert.deepEqual(settings[1], { model: "gpt-6.3-astra", effort: "high" });
-  assert.deepEqual(calls[1].previous.sections, draft.sections);
-  assert.equal(calls[1].previous.missing, undefined);
+  assert(
+    calls[1].paragraphs.some(
+      (p) => p.text === "Built Playwright tests for web applications.",
+    ),
+  );
+  assert.equal(calls[1].previous, undefined);
   await page.reload();
   await card.click();
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();

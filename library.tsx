@@ -64,8 +64,9 @@ export function Library({
         </div>
         <div className="fields">
           <section className="wide intro">
-            Save a separate master for each role and market. Originals stay on
-            this Mac. Only a tailoring request sends extracted text to Codex.
+            Use DOCX to keep your formatting. PDF conversion uses a simple Word
+            layout with your approval. Originals stay on this Mac. Only a
+            tailoring request sends extracted text to Codex.
           </section>
           <label>
             Résumé label

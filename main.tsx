@@ -614,7 +614,9 @@ function Editor({
             Master résumé
             <select
               value={data.master}
-              onChange={(e) => D({ ...data, master: e.target.value })}
+              onChange={(e) =>
+                D({ ...data, master: e.target.value, pdfLayout: "" })
+              }
             >
               <option value="">Select a master</option>
               {masters
@@ -646,6 +648,34 @@ function Editor({
           />
           {(kind === "Instruction" || j.pending) && (
             <>
+              {/\.pdf$/i.test(
+                masters.find((m) => String(m.id) === data.master)?.name ?? "",
+              ) ? (
+                <label className="wide intro">
+                  <span>
+                    <input
+                      style={{ width: "auto" }}
+                      type="checkbox"
+                      checked={data.pdfLayout === data.master}
+                      onChange={(e) =>
+                        D({
+                          ...data,
+                          pdfLayout: e.target.checked ? data.master : "",
+                        })
+                      }
+                    />{" "}
+                    Use a simple Word layout for this PDF. Upload the original
+                    DOCX to keep its formatting.
+                  </span>
+                </label>
+              ) : (
+                data.master && (
+                  <small className="wide intro">
+                    Word drafts use the master’s formatting. Longer text may
+                    change page breaks.
+                  </small>
+                )
+              )}
               <label>
                 Model version
                 <select

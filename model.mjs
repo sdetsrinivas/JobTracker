@@ -14,6 +14,7 @@ export const priorities = ["High", "Medium", "Low"],
   modes = ["Remote", "Hybrid", "On-site", "Unspecified"];
 export const blank = {
   master: "",
+  pdfLayout: "",
   model: "",
   effort: "",
   company: "",
