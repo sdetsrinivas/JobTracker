@@ -1,0 +1,205 @@
+import { chromium } from "playwright";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+import { create } from "../server.mjs";
+import { word, extract } from "../resume.mjs";
+
+const draft = {
+  name: "Morgan Example",
+  contact: "Toronto, ON",
+  sections: [
+    {
+      heading: "Experience",
+      lines: ["## Example Labs", "- Built Playwright tests."],
+    },
+  ],
+  matched: ["Playwright"],
+  missing: ["Cypress"],
+};
+const calls = [],
+  settings = [];
+const { app, db } = create(
+  mkdtempSync(tmpdir() + "/resume-"),
+  true,
+  async (input, options) => {
+    settings.push(options);
+    calls.push(input);
+    if (input.instructions === "Fail") throw Error("Offline");
+    if (!input.paragraphs) return draft;
+    const target = input.paragraphs.find((p) =>
+      p.text.includes("Built Playwright"),
+    );
+    return {
+      edits: [
+        {
+          id: target.id,
+          replacement: "Built Playwright tests for web applications.",
+          after: [],
+        },
+      ],
+      matched: draft.matched,
+      missing: draft.missing,
+    };
+  },
+  [
+    { id: "gpt-6.3-astra", levels: ["medium", "high", "persistent"] },
+    { id: "gpt-6.2-sol", levels: ["medium", "high"] },
+  ],
+);
+const server = app.listen(0, "127.0.0.1");
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5500);
+  page.on("pageerror", (e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+  await page.goto("http://127.0.0.1:" + server.address().port);
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  const original = await word(draft);
+  await btn("Résumé library").click();
+  const upload = async (label, market, name, buffer) => {
+    await page.getByLabel("Résumé label").fill(label);
+    await page.locator("select[name=market]").selectOption(market);
+    await page
+      .locator("input[type=file]")
+      .setInputFiles({ name, mimeType: "application/octet-stream", buffer });
+    await btn("Upload master").click();
+    await page.getByText(label, { exact: true }).waitFor();
+  };
+  await upload("Canada QA", "Canada", "example.docx", original);
+  const fixture = await browser.newPage();
+  await fixture.setContent("<p>Example CV with TypeScript</p>");
+  await upload("US QA", "US", "example.pdf", await fixture.pdf());
+  await fixture.close();
+  const download = async (link) =>
+    (
+      await page.request.get(
+        new URL(await link.getAttribute("href"), page.url()).href,
+      )
+    ).body();
+  assert.deepEqual(
+    await download(page.getByRole("link", { name: /Canada QA/ })),
+    original,
+  );
+  await btn("Close library").click();
+  const card = page.locator(".card").filter({ hasText: "Orbit" });
+  const drag = async (stage) => {
+    const target = page.locator('.lane[data-stage="' + stage + '"]');
+    await card.dragTo(target.locator(".lanehead"));
+    await target.getByText("Orbit", { exact: true }).waitFor();
+  };
+  const save = async (name = "Save job") => {
+    await btn(name).click();
+    await page.locator("dialog").waitFor({ state: "hidden" });
+  };
+  const instruction = async (text) => {
+    await page.getByLabel("Note type").selectOption("Instruction");
+    await page.getByPlaceholder("Describe what to change…").fill(text);
+  };
+  await drag("Can Do");
+  await card.click();
+  const master = page
+    .locator("dialog select")
+    .filter({ has: page.locator('option[value="1"]') })
+    .last();
+  await master.selectOption("1");
+  assert.equal(await master.locator("option").count(), 2);
+  await page.getByPlaceholder("Write a comment…").fill("Only a comment");
+  await save();
+  assert.equal(calls.length, 0);
+  await card.click();
+  const model = page.getByLabel("Model version");
+  const effort = page.getByLabel("Reasoning effort");
+  assert.equal(await model.count(), 0);
+  await instruction("Add my limited performance testing with JMeter and k6");
+  await model.selectOption("gpt-6.3-astra");
+  await effort.selectOption("persistent");
+  await model.selectOption("gpt-6.2-sol");
+  assert.equal(await effort.inputValue(), "");
+  await effort.selectOption("medium");
+  await save("Save & tailor");
+  await card.getByText(/Word v1/).waitFor();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(settings[0], { model: "gpt-6.2-sol", effort: "medium" });
+  assert.match(calls[0].master, /Playwright/);
+  await card.click();
+  assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  const file = await download(
+    page.getByRole("link", { name: /Word draft v1/ }),
+  );
+  assert.match(
+    await extract({ buffer: file, originalname: "test.docx" }),
+    /Built Playwright/,
+  );
+  await instruction("Shorten the summary");
+  assert.equal(await model.inputValue(), "gpt-6.2-sol");
+  await model.selectOption("gpt-6.3-astra");
+  await effort.selectOption("high");
+  await save();
+  assert.equal(calls.length, 1);
+  await card.dragTo(page.locator(".lanehead").nth(1));
+  await card.getByText(/Word v2/).waitFor();
+  assert.deepEqual(settings[1], { model: "gpt-6.3-astra", effort: "high" });
+  assert(
+    calls[1].paragraphs.some(
+      (p) => p.text === "Built Playwright tests for web applications.",
+    ),
+  );
+  assert.equal(calls[1].previous, undefined);
+  await page.reload();
+  await card.click();
+  await page.getByText("gpt-6.2-sol · medium effort").waitFor();
+  await page.getByText("gpt-6.3-astra · high effort").waitFor();
+  assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
+  await btn("Cancel").click();
+  await drag("Can Do");
+  assert.equal(calls.length, 2);
+  for (const [field, value] of [
+    ["Company *", "Orbit North"],
+    ["Job title *", "QA Lead"],
+  ]) {
+    await card.click();
+    await page.getByLabel("Stage").selectOption("Review");
+    await instruction("Revise for the current role");
+    await save();
+    await card.getByText("Ready for Can Do").waitFor();
+    await card.click();
+    await page.getByLabel(field).fill(value);
+    await page.getByLabel("Stage").selectOption("Can Do");
+    await save();
+    await card.getByText("Awaiting instructions").waitFor();
+    assert.equal(calls.length, 2);
+  }
+  await card.click();
+  await instruction("Fail");
+  await save("Save & tailor");
+  await card.getByText(/Draft failed/).waitFor();
+  assert.equal(calls.length, 3);
+  const us = page.locator(".card").filter({ hasText: "Lattice Bay" });
+  await us.click();
+  await page.getByLabel("Stage").selectOption("Can Do");
+  await page.getByLabel("Master résumé").selectOption("2");
+  await instruction("Tailor my API skills");
+  await btn("Save & tailor").click();
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "approve the simple PDF" })
+    .waitFor();
+  assert.equal(calls.length, 3);
+  await page
+    .getByRole("checkbox", { name: /Use a simple Word layout/ })
+    .check();
+  await save("Save & tailor");
+  await us.getByText(/Word v1/).waitFor();
+  assert.equal(calls.length, 4);
+  console.log(
+    "Library, PDF and DOCX import, instruction gate, two drafts, recovery and no replay passed",
+  );
+} finally {
+  await browser.close();
+  server.close();
+  db.close();
+}

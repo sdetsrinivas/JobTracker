@@ -522,3 +522,70 @@ a {
   opacity: 0.94;
   box-shadow: 0 8px 24px #24374c33;
 }
+.fields {
+  align-content: start;
+}
+.intro,
+.draft,
+.master {
+  padding: 14px;
+  border-radius: 10px;
+  line-height: 1.5;
+  background: #eff8f6;
+  color: #225954;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.master,
+.draft {
+  background: #f8fafc;
+  border: 1px solid #dee7ed;
+  color: #263b55;
+}
+.master,
+.draft a {
+  text-decoration: none;
+  font-weight: 600;
+}
+.master:hover,
+.draft a:hover {
+  color: #087f73;
+  text-decoration: underline;
+}
+.draft small,
+.master small {
+  display: block;
+  font-weight: 400;
+  color: #546581;
+  margin-top: 5px;
+}
+.draft summary {
+  cursor: pointer;
+  margin-top: 10px;
+}
+.draft p {
+  margin: 5px 0;
+}
+.badge {
+  display: block;
+  color: #09685f;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.library {
+  color: #087f73;
+}
+@media (max-width: 1050px) {
+  .library span {
+    display: none;
+  }
+  .local {
+    font-size: 11px;
+  }
+}
+@media (max-width: 940px) {
+  .local {
+    display: none;
+  }
+}

@@ -13,7 +13,7 @@ if [[ "$1" == --demo ]]; then
 fi
 url="http://127.0.0.1:$port"
 if ! curl -fsS "$url/" 2>/dev/null | grep -q 'JobTracker · Applications'; then
-  if [[ ! -d node_modules ]]; then npm ci; fi
+  if [[ ! -d node_modules/docx || ! -d node_modules/diff ]]; then npm ci; fi
   npm run build
   node server.mjs "${args[@]}" &
   pid=$!

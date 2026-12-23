@@ -123,3 +123,20 @@ test("retired stages are backed up and archived once with history and files", ()
   assert.deepEqual(read(snapshot), stages);
   snapshot.close();
 });
+test("v2 data survives the résumé upgrade with a snapshot", () => {
+  const dir = mkdtempSync(tmpdir() + "/resume-upgrade-");
+  const db = create(dir).db;
+  db.exec("DROP TABLE drafts;DROP TABLE masters;PRAGMA user_version=2");
+  db.prepare("INSERT INTO jobs(body) VALUES(?)").run(
+    JSON.stringify({ company: "Example" }),
+  );
+  db.close();
+  const upgraded = create(dir).db;
+  assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 3);
+  assert.equal(
+    JSON.parse(upgraded.prepare("SELECT body FROM jobs").get().body).company,
+    "Example",
+  );
+  assert(readdirSync(dir).some((n) => n.startsWith("before-resumes-")));
+  upgraded.close();
+});

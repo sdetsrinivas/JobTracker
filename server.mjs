@@ -6,7 +6,14 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { validate } from "./model.mjs";
 import { examples } from "./demo.mjs";
-export function create(dir, demo = false) {
+import { generate as codex, modelOptions, commonEfforts } from "./resume.mjs";
+import { tailoring } from "./tailoring.mjs";
+export function create(
+  dir,
+  demo = false,
+  generate = codex,
+  models = modelOptions(),
+) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "jobs.sqlite");
   const db = new DatabaseSync(path);
@@ -20,7 +27,7 @@ export function create(dir, demo = false) {
     }
   };
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  if (version > 2) throw Error("Database requires a newer version");
+  if (version > 3) throw Error("Database requires a newer version");
   if (!version) {
     db.exec(`BEGIN;
  CREATE TABLE jobs(id INTEGER PRIMARY KEY, body TEXT, rev INTEGER DEFAULT 1,created INTEGER);
@@ -66,6 +73,13 @@ export function create(dir, demo = false) {
       throw error;
     }
   }
+  if (version < 3) {
+    if (version) snapshot("before-resumes-" + Date.now());
+    db.exec(`BEGIN;
+ CREATE TABLE IF NOT EXISTS masters(id INTEGER PRIMARY KEY,label TEXT,market TEXT,name TEXT,content BLOB,text TEXT);
+ CREATE TABLE IF NOT EXISTS drafts(job INTEGER REFERENCES jobs,version INTEGER,file INTEGER REFERENCES files,master INTEGER REFERENCES masters,body TEXT,analysis TEXT,PRIMARY KEY(job,version));
+ PRAGMA user_version=3; COMMIT;`);
+  }
   const app = express();
   app.use((req, res, next) => {
     const host = "127.0.0.1:" + req.socket.localPort;
@@ -101,7 +115,8 @@ export function create(dir, demo = false) {
       .prepare("SELECT id,job,name FROM files ORDER BY id DESC")
       .all())
       index.get(f.job).files.push(f);
-    res.json({ demo, jobs });
+    resume.decorate(index);
+    res.json({ demo, jobs, models, commonEfforts, masters: resume.masters() });
   });
   app.get("/api/file/:id", (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
@@ -116,9 +131,13 @@ export function create(dir, demo = false) {
     res.json({ ok: true });
   });
   const upload = multer({
-    limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 1 },
+    limits: { fileSize: 15 * 1024 * 1024, files: 1, fields: 2 },
     defParamCharset: "utf8",
   });
+  const backup = () => {
+    if (!demo) snapshot("daily-" + new Date().toISOString().slice(0, 10));
+  };
+  const resume = tailoring({ app, db, upload, backup, generate, models });
   app.post("/api/job", upload.single("file"), (req, res) => {
     const { id, rev, job, note, kind } = JSON.parse(req.body.payload);
     const old = id ? db.prepare("SELECT * FROM jobs WHERE id=?").get(id) : null;
@@ -142,7 +161,9 @@ export function create(dir, demo = false) {
       !/\.(pdf|docx?|png|jpe?g|txt)$/i.test(req.file.originalname)
     )
       throw Error("Unsupported file type");
-    if (!demo) snapshot("daily-" + new Date().toISOString().slice(0, 10));
+    if (resume.busy.has(id)) throw Error("Wait for this draft to finish.");
+    const request = resume.plan(data, before, kind, note);
+    backup();
     db.exec("BEGIN IMMEDIATE");
     try {
       const body = JSON.stringify(data);
@@ -176,7 +197,9 @@ export function create(dir, demo = false) {
         );
         log("Activity", "Attached " + req.file.originalname);
       }
+      if (request) log("Activity", "Started tailoring with Codex");
       db.exec("COMMIT");
+      if (request) void resume.start(key, data, request);
       res.json({ id: key });
     } catch (e) {
       db.exec("ROLLBACK");
