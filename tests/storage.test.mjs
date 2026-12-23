@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { create } from "../server.mjs";
+import { validate } from "../model.mjs";
+test("rejects missing details and non-web URLs", () => {
+  assert.throws(() => validate({}));
+  assert.throws(() =>
+    validate({ company: "Test", title: "QA", url: "javascript:alert(1)" }),
+  );
+});
+test("persistence, revision conflicts, attachment backup and request guard", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/tracker-");
+  const { app, db } = create(dir);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const url = "http://127.0.0.1:" + server.address().port + "/api";
+  const send = (route, body) =>
+    fetch(url + route, {
+      method: "POST",
+      headers: { "x-jobtracker": "1" },
+      body,
+    });
+  assert.equal((await fetch(url + "/backup", { method: "POST" })).status, 403);
+  assert.equal(
+    (await fetch(url, { headers: { origin: "https://example.org" } })).status,
+    403,
+  );
+  assert.deepEqual((await (await fetch(url)).json()).jobs, []);
+  const form = new FormData();
+  form.set(
+    "payload",
+    JSON.stringify({ job: { company: "Example", title: "QA" } }),
+  );
+  form.set("file", new Blob(["fixture"]), "example.pdf");
+  assert.equal((await send("/job", form)).status, 200);
+  form.delete("file");
+  form.set(
+    "payload",
+    JSON.stringify({
+      id: 1,
+      rev: 1,
+      job: { company: "Example", title: "QA", stage: "Can Do" },
+    }),
+  );
+  assert.equal((await send("/job", form)).status, 200);
+  assert.equal((await send("/job", form)).status, 409);
+  assert.equal((await send("/backup")).status, 200);
+  const files = readdirSync(dir);
+  assert(files.some((f) => f.startsWith("daily-")));
+  for (const file of [
+    "jobs.sqlite",
+    files.find((f) => f.startsWith("backup-")),
+  ]) {
+    const copy = new DatabaseSync(dir + "/" + file, { readOnly: true });
+    assert.equal(
+      JSON.parse(copy.prepare("SELECT body FROM jobs").get().body).stage,
+      "Can Do",
+    );
+    assert.equal(
+      Buffer.from(
+        copy.prepare("SELECT content FROM files").get().content,
+      ).toString(),
+      "fixture",
+    );
+    assert.deepEqual(
+      copy
+        .prepare("SELECT body FROM events ORDER BY id")
+        .all()
+        .map((e) => e.body),
+      ["Created in New", "Attached example.pdf", "New → Can Do"],
+    );
+    copy.close();
+  }
+});
