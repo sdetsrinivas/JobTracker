@@ -117,6 +117,22 @@ try {
   await btn("Cancel").click();
   await drag("Can Do");
   assert.equal(calls.length, 2);
+  for (const [field, value] of [
+    ["Company *", "Orbit North"],
+    ["Job title *", "QA Lead"],
+  ]) {
+    await card.click();
+    await page.getByLabel("Stage").selectOption("Review");
+    await instruction("Revise for the current role");
+    await save();
+    await card.getByText("Ready for Can Do").waitFor();
+    await card.click();
+    await page.getByLabel(field).fill(value);
+    await page.getByLabel("Stage").selectOption("Can Do");
+    await save();
+    await card.getByText("Awaiting instructions").waitFor();
+    assert.equal(calls.length, 2);
+  }
   await card.click();
   await instruction("Fail");
   await save("Save & tailor");

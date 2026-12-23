@@ -23,7 +23,7 @@ On the first launch after upgrading from 0.2.0, the app saves a snapshot before 
 
 1. Use **Résumés** to upload a DOCX or text-based PDF for Canada or the US. Upload a new master for each version. The original file remains downloadable.
 2. Open a ticket, add the job description, and select a matching master. Choose **Tailoring instructions** as the note type and write what to highlight or omit.
-3. Save in **New** or **Review** to queue those instructions for the next move to **Can Do**. Changing the market, master or description clears queued instructions. Saving new instructions in **Can Do** starts immediately. A drag alone with no pending instructions never runs Codex.
+3. Save in **New** or **Review** to queue those instructions for the next move to **Can Do**. Changing the company, title, market, master or description clears queued instructions. Moving to any other stage besides Can Do also clears them. Saving new instructions in **Can Do** starts immediately. A drag alone with no pending instructions never runs Codex.
 4. On success, open **Review** and download the Word draft. The app uses a single-column Word layout. It does not copy your source formatting. The ATS estimate is the percentage of identified requirements marked as covered by the model. Check all facts and scores before applying.
 5. For another version, add fresh instructions and move back to **Can Do**. The latest draft is included if it used the same master. Upload your own final PDF in Attachments.
 

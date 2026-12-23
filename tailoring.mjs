@@ -56,6 +56,8 @@ export function tailoring({ db, app, upload, backup, generate }) {
     const entering = data.stage === "Can Do" && before?.stage !== "Can Do";
     const pending =
       before?.pending &&
+      before.company === data.company &&
+      before.title === data.title &&
       before.master === data.master &&
       before.market === data.market &&
       before.description === data.description
