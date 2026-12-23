@@ -8,6 +8,8 @@ export type Master = {
 };
 export type Draft = {
   version: number;
+  model?: string;
+  effort?: string;
   score: number | null;
   matched: string[];
   missing: string[];
@@ -134,6 +136,11 @@ export function Drafts({
           <small>
             Master · {masters.find((m) => m.id === d.master)?.label}
           </small>
+          {d.model !== undefined && (
+            <small>
+              {d.model || "Codex default"} · {d.effort || "Default"} effort
+            </small>
+          )}
           <details open={d === drafts[0]}>
             <summary>Requirement coverage</summary>
             <p>

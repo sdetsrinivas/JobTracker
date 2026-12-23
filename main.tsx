@@ -30,6 +30,10 @@ import { blank, stages, priorities, markets, modes } from "./model.mjs";
 import "./style.css";
 import { useCardDrag } from "./useCardDrag";
 import { Library, Drafts, type Master, type Draft } from "./library";
+type Choices = {
+  models: { id: string; levels: string[] }[];
+  commonEfforts: string[];
+};
 type Job = typeof blank;
 type Ticket = Job & {
   id: number;
@@ -187,6 +191,10 @@ async function post(path: string, body?: FormData) {
 }
 function App() {
   const [jobs, setJobs] = useState<Ticket[]>([]),
+    [choices, setChoices] = useState<Choices>({
+      models: [],
+      commonEfforts: [],
+    }),
     [masters, setMasters] = useState<Master[]>([]),
     [library, L] = useState(false),
     [demo, setDemo] = useState(false),
@@ -203,6 +211,7 @@ function App() {
   async function load() {
     const r = await fetch("/api");
     const result = await r.json();
+    setChoices({ models: result.models, commonEfforts: result.commonEfforts });
     setMasters(result.masters);
     setJobs(result.jobs.map((j: Ticket) => ({ ...blank, ...j })));
     setDemo(result.demo);
@@ -480,6 +489,7 @@ function App() {
       )}
       {edit && (
         <Editor
+          choices={choices}
           masters={masters}
           j={edit}
           close={() => open(null)}
@@ -498,6 +508,7 @@ function App() {
   );
 }
 function Editor({
+  choices,
   masters,
   j,
   close,
@@ -505,6 +516,7 @@ function Editor({
   busy,
   error,
 }: {
+  choices: Choices;
   masters: Master[];
   j: Ticket;
   close: () => void;
@@ -520,6 +532,9 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  const levels =
+    choices.models.find((m) => m.id === data.model)?.levels ??
+    choices.commonEfforts;
   function field(
     key: keyof Job,
     label: string,
@@ -629,6 +644,58 @@ function Editor({
             value={note}
             onChange={(e) => S(e.target.value)}
           />
+          {(kind === "Instruction" || j.pending) && (
+            <>
+              <label>
+                Model version
+                <select
+                  value={data.model}
+                  onChange={(e) => {
+                    const model = e.target.value;
+                    const available =
+                      choices.models.find((m) => m.id === model)?.levels ??
+                      choices.commonEfforts;
+                    D({
+                      ...data,
+                      model,
+                      effort: available.includes(data.effort)
+                        ? data.effort
+                        : "",
+                    });
+                  }}
+                >
+                  <option value="">Codex default</option>
+                  {choices.models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id
+                        .replace(/^gpt-/, "GPT-")
+                        .replace(/-([a-z])/g, (_, c) => " " + c.toUpperCase())}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Reasoning effort
+                <select
+                  value={data.effort}
+                  onChange={(e) => D({ ...data, effort: e.target.value })}
+                >
+                  <option value="">Model default</option>
+                  {levels.map((level) => (
+                    <option key={level} value={level}>
+                      {level === "xhigh"
+                        ? "Extra high"
+                        : level[0].toUpperCase() + level.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small className="wide hint">
+                Include experience missing from your master here. Describe your
+                level of involvement so the draft reflects it accurately.
+              </small>
+            </>
+          )}
           <small className="wide intro">
             {kind === "Instruction"
               ? ["New", "Review", "Can Do"].includes(data.stage)

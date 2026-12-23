@@ -17,15 +17,21 @@ const draft = {
   matched: ["Playwright"],
   missing: ["Cypress"],
 };
-const calls = [];
+const calls = [],
+  settings = [];
 const { app, db } = create(
   mkdtempSync(tmpdir() + "/resume-"),
   true,
-  async (input) => {
+  async (input, options) => {
+    settings.push(options);
     calls.push(input);
     if (input.instructions === "Fail") throw Error("Offline");
     return draft;
   },
+  [
+    { id: "gpt-6.3-astra", levels: ["medium", "high", "persistent"] },
+    { id: "gpt-6.2-sol", levels: ["medium", "high"] },
+  ],
 );
 const server = app.listen(0, "127.0.0.1");
 const browser = await chromium.launch({ channel: "chrome" });
@@ -91,10 +97,19 @@ try {
   await save();
   assert.equal(calls.length, 0);
   await card.click();
-  await instruction("Emphasize Playwright");
+  const model = page.getByLabel("Model version");
+  const effort = page.getByLabel("Reasoning effort");
+  assert.equal(await model.count(), 0);
+  await instruction("Add my limited performance testing with JMeter and k6");
+  await model.selectOption("gpt-6.3-astra");
+  await effort.selectOption("persistent");
+  await model.selectOption("gpt-6.2-sol");
+  assert.equal(await effort.inputValue(), "");
+  await effort.selectOption("medium");
   await save("Save & tailor");
   await card.getByText(/Word v1/).waitFor();
   assert.equal(calls.length, 1);
+  assert.deepEqual(settings[0], { model: "gpt-6.2-sol", effort: "medium" });
   assert.match(calls[0].master, /Playwright/);
   await card.click();
   assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
@@ -106,13 +121,20 @@ try {
     /Built Playwright/,
   );
   await instruction("Shorten the summary");
+  assert.equal(await model.inputValue(), "gpt-6.2-sol");
+  await model.selectOption("gpt-6.3-astra");
+  await effort.selectOption("high");
   await save();
   assert.equal(calls.length, 1);
   await card.dragTo(page.locator(".lanehead").nth(1));
   await card.getByText(/Word v2/).waitFor();
-  assert.deepEqual(calls[1].previous, draft);
+  assert.deepEqual(settings[1], { model: "gpt-6.3-astra", effort: "high" });
+  assert.deepEqual(calls[1].previous.sections, draft.sections);
+  assert.equal(calls[1].previous.missing, undefined);
   await page.reload();
   await card.click();
+  await page.getByText("gpt-6.2-sol · medium effort").waitFor();
+  await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
   await btn("Cancel").click();
   await drag("Can Do");

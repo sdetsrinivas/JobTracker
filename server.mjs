@@ -6,9 +6,14 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { validate } from "./model.mjs";
 import { examples } from "./demo.mjs";
-import { generate as codex } from "./resume.mjs";
+import { generate as codex, modelOptions, commonEfforts } from "./resume.mjs";
 import { tailoring } from "./tailoring.mjs";
-export function create(dir, demo = false, generate = codex) {
+export function create(
+  dir,
+  demo = false,
+  generate = codex,
+  models = modelOptions(),
+) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "jobs.sqlite");
   const db = new DatabaseSync(path);
@@ -111,7 +116,7 @@ export function create(dir, demo = false, generate = codex) {
       .all())
       index.get(f.job).files.push(f);
     resume.decorate(index);
-    res.json({ demo, jobs, masters: resume.masters() });
+    res.json({ demo, jobs, models, commonEfforts, masters: resume.masters() });
   });
   app.get("/api/file/:id", (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
@@ -132,7 +137,7 @@ export function create(dir, demo = false, generate = codex) {
   const backup = () => {
     if (!demo) snapshot("daily-" + new Date().toISOString().slice(0, 10));
   };
-  const resume = tailoring({ app, db, upload, backup, generate });
+  const resume = tailoring({ app, db, upload, backup, generate, models });
   app.post("/api/job", upload.single("file"), (req, res) => {
     const { id, rev, job, note, kind } = JSON.parse(req.body.payload);
     const old = id ? db.prepare("SELECT * FROM jobs WHERE id=?").get(id) : null;

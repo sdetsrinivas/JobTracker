@@ -1,7 +1,7 @@
-import { extract, word } from "./resume.mjs";
+import { extract, word, generationFlags } from "./resume.mjs";
 import { markets } from "./model.mjs";
 
-export function tailoring({ db, app, upload, backup, generate }) {
+export function tailoring({ db, app, upload, backup, generate, models }) {
   const run = (sql, ...params) => db.prepare(sql).run(...params);
   const busy = new Set();
   const masters = () =>
@@ -69,6 +69,7 @@ export function tailoring({ db, app, upload, backup, generate }) {
     }
     const request = instruction || (entering ? pending : "");
     if (!request || !["New", "Review", "Can Do"].includes(data.stage)) return;
+    generationFlags(data, models);
     const master = db
       .prepare("SELECT id,text FROM masters WHERE id=? AND market=?")
       .get(data.master, data.market);
@@ -96,13 +97,22 @@ export function tailoring({ db, app, upload, backup, generate }) {
         .get(id);
       const version = (last?.version ?? 0) + 1;
       const { company, title, market, description } = data;
-      const result = await generate({
-        job: { company, title, market, description },
-        instructions,
-        master: master.text,
-        previous:
-          last?.master === master.id ? JSON.parse(last.body) : undefined,
-      });
+      const options = { model: data.model, effort: data.effort };
+      const previous =
+        last?.master === master.id ? JSON.parse(last.body) : undefined;
+      const result = await generate(
+        {
+          job: { company, title, market, description },
+          instructions,
+          master: master.text,
+          previous: previous && {
+            name: previous.name,
+            contact: previous.contact,
+            sections: previous.sections,
+          },
+        },
+        options,
+      );
       const content = await word(result);
       const { matched, missing } = result;
       const total = matched.length + missing.length;
@@ -127,7 +137,7 @@ export function tailoring({ db, app, upload, backup, generate }) {
           file,
           master.id,
           JSON.stringify(result),
-          JSON.stringify({ matched, missing, score }),
+          JSON.stringify({ matched, missing, score, ...options }),
         );
         run(
           "UPDATE jobs SET body=?,rev=rev+1 WHERE id=?",
