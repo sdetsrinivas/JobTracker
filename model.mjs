@@ -4,11 +4,8 @@ export const stages = [
   "Review",
   "Applied",
   "Interview Landed",
-  "Resume Not Selected",
   "Interview Rejected",
-  "No Response",
   "Offer Received",
-  "Offer Accepted",
   "Archived",
   "Trash",
 ];

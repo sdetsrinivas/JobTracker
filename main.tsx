@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  GripVertical,
   Columns3,
   List,
   Archive,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { blank, stages, priorities, markets, modes } from "./model.mjs";
 import "./style.css";
+import { useCardDrag } from "./useCardDrag";
 type Job = typeof blank;
 type Ticket = Job & {
   id: number;
@@ -41,9 +43,6 @@ const colors = [
   "#07988e",
   "#df6387",
   "#8591a3",
-  "#8591a3",
-  "#8591a3",
-  "#329956",
   "#329956",
 ];
 const tabs = ["Board", "List", "Archived", "Trash"];
@@ -86,7 +85,16 @@ function Picker({
     </label>
   );
 }
-function Card({ j, open }: { j: Ticket; open: () => void }) {
+function Card({
+  j,
+  open,
+  drop,
+}: {
+  j: Ticket;
+  open: () => void;
+  drop: (stage: string, group: string) => void;
+}) {
+  const drag = useCardDrag(drop, open);
   const p = priorities.indexOf(j.priority),
     Icon = [ArrowUp, Minus, ArrowDown][p];
   const n = j.events.filter((e) => e.kind !== "Activity").length;
@@ -99,16 +107,9 @@ function Card({ j, open }: { j: Ticket; open: () => void }) {
     "#3863b5",
   ][Array.from(j.company).reduce((a, c) => a + c.charCodeAt(0), 0) % 6];
   return (
-    <button
-      className="card"
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData("application/x-job", String(j.id));
-        e.dataTransfer.effectAllowed = "move";
-      }}
-      onClick={open}
-    >
-      <span className="row">
+    <button className="card" {...drag}>
+      <span className="row" title="Drag to another column">
+        <GripVertical className="grip" />
         <b className="avatar" style={{ color, background: color + "16" }}>
           {j.company.slice(0, 1).toUpperCase()}
         </b>
@@ -173,8 +174,7 @@ function App() {
     [edit, E] = useState<Ticket | null>(null),
     [error, err] = useState(""),
     [busy, B] = useState(false),
-    [notice, N] = useState(""),
-    [hover, H] = useState("");
+    [notice, N] = useState("");
   const board = useRef<HTMLDivElement>(null);
   async function load() {
     const r = await fetch("/api");
@@ -334,7 +334,7 @@ function App() {
         </div>
         {error && !edit && <p role="alert">{error}</p>}
         {tab === "Board" ? (
-          <div className="board" ref={board} onDragEnd={() => H("")}>
+          <div className="board" ref={board}>
             {groups.map((g) => (
               <section key={g}>
                 {g && <h3>{g}</h3>}
@@ -355,30 +355,9 @@ function App() {
                     return (
                       <div
                         key={s}
-                        className={"lane " + (hover === g + s ? "over" : "")}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          H(g + s);
-                          const b = board.current!;
-                          if (e.clientX > innerWidth - 60) b.scrollLeft += 24;
-                          if (e.clientX < 60) b.scrollLeft -= 24;
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          H("");
-                          const j = jobs.find(
-                            (j) =>
-                              j.id ===
-                              Number(
-                                e.dataTransfer.getData("application/x-job"),
-                              ),
-                          );
-                          if (j) {
-                            const updated = { ...j, ...patch };
-                            if (updated.market !== j.market) open(updated);
-                            else save(updated);
-                          }
-                        }}
+                        className="lane"
+                        data-stage={s}
+                        data-group={g}
                       >
                         <div className="lanehead">
                           <span
@@ -396,7 +375,19 @@ function App() {
                           </button>
                         </div>
                         {cards.map((j) => (
-                          <Card key={j.id} j={j} open={() => open(j)} />
+                          <Card
+                            key={j.id}
+                            j={j}
+                            open={() => open(j)}
+                            drop={(stage, row) => {
+                              if (stage === s && row === g) return;
+                              const updated = { ...j, stage };
+                              if (group === "Priority") updated.priority = row;
+                              if (group === "Market") updated.market = row;
+                              if (updated.market !== j.market) open(updated);
+                              else save(updated);
+                            }}
+                          />
                         ))}
                         {!cards.length && (
                           <button

@@ -20,13 +20,13 @@ export function create(dir, demo = false) {
     }
   };
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  if (version > 1) throw Error("Database requires a newer version");
+  if (version > 2) throw Error("Database requires a newer version");
   if (!version) {
     db.exec(`BEGIN;
  CREATE TABLE jobs(id INTEGER PRIMARY KEY, body TEXT, rev INTEGER DEFAULT 1,created INTEGER);
  CREATE TABLE events(id INTEGER PRIMARY KEY,job INTEGER REFERENCES jobs,kind TEXT,body TEXT,time INTEGER);
  CREATE TABLE files(id INTEGER PRIMARY KEY,job INTEGER REFERENCES jobs,name TEXT,content BLOB);
- PRAGMA user_version=1;`);
+ PRAGMA user_version=2;`);
     if (demo)
       examples.forEach((j, i) =>
         run(
@@ -36,6 +36,35 @@ export function create(dir, demo = false) {
         ),
       );
     db.exec("COMMIT");
+  }
+  if (version === 1) {
+    snapshot("before-stage-update-" + Date.now());
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const retired = ["Resume Not Selected", "No Response", "Offer Accepted"];
+      for (const { id, body } of db.prepare("SELECT id,body FROM jobs").all()) {
+        const job = JSON.parse(body);
+        if (!retired.includes(job.stage)) continue;
+        run(
+          "INSERT INTO events(job,kind,body,time) VALUES(?,?,?,?)",
+          id,
+          "Activity",
+          job.stage + " → Archived (stage retired)",
+          Date.now(),
+        );
+        job.stage = "Archived";
+        run(
+          "UPDATE jobs SET body=?,rev=rev+1 WHERE id=?",
+          JSON.stringify(job),
+          id,
+        );
+      }
+      db.exec("PRAGMA user_version=2; COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      db.close();
+      throw error;
+    }
   }
   const app = express();
   app.use((req, res, next) => {
