@@ -1,6 +1,6 @@
 # JobTracker
 
-A local, single-user job application board. Milestone 1 supports manual tracking. No AI account, cloud database or paid services are required.
+A local, single-user job application board. Manual tracking works without AI. Optional Word tailoring uses a ChatGPT sign-in through the bundled Codex CLI.
 
 ## Start
 
@@ -15,9 +15,21 @@ From a terminal, run `npm ci`, then choose one command.
 
 Drag cards between stages using the mouse or trackpad. On a touchscreen, drag the company row by its dotted grip. Press Escape to cancel a drag. Alternatively, open a ticket and edit Stage. Scroll horizontally for later stages. Group by priority or market. Dragging across priority rows updates priority. A cross-market move opens the editor for confirmation. Use List to see all active stages together.
 
-Enter company and job title to save. Save additional comments, tailoring instructions and files by reopening the card. Instructions are inert in this release. Moving to Applied sets the application date if empty. Attach the final document in the editor, one file per save, up to 15 MB. Trash and Archived retain files and history.
+Enter company and job title to save. Save additional comments, tailoring instructions and files by reopening the card. Comments always stay local. Moving to Applied sets the application date if empty. Attach the final document in the editor, one file per save, up to 15 MB. Trash and Archived retain files and history.
 
 On the first launch after upgrading from 0.2.0, the app saves a snapshot before archiving jobs in Resume Not Selected, No Response and Offer Accepted. Their earlier stages are recorded in the activity history.
+
+## Résumé tailoring
+
+1. Use **Résumés** to upload a DOCX or text-based PDF for Canada or the US. Upload a new master for each version. The original file remains downloadable.
+2. Open a ticket, add the job description, and select a matching master. Choose **Tailoring instructions** as the note type and write what to highlight or omit.
+3. Save in **New** or **Review** to queue those instructions for the next move to **Can Do**. Changing the market, master or description clears queued instructions. Saving new instructions in **Can Do** starts immediately. A drag alone with no pending instructions never runs Codex.
+4. On success, open **Review** and download the Word draft. The app uses a single-column Word layout. It does not copy your source formatting. The ATS estimate is the percentage of identified requirements marked as covered by the model. Check all facts and scores before applying.
+5. For another version, add fresh instructions and move back to **Can Do**. The latest draft is included if it used the same master. Upload your own final PDF in Attachments.
+
+Codex sends the job title, company, market, description, extracted master text, instructions and applicable prior draft to OpenAI. This uses your ChatGPT allowance. Sign in via `npx codex login` if needed. There is no paid API fallback. Leave the app running while a draft is being prepared. On failure, check sign-in and submit fresh instructions. No Treg access or automatic applications.
+
+The first launch of this version takes a pre-upgrade snapshot before adding résumé storage. Run `npm run test:resumes` after building for a Chrome workflow with a fake generator.
 
 ## Local storage and recovery
 

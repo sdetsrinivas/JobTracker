@@ -13,6 +13,7 @@ export const priorities = ["High", "Medium", "Low"],
   markets = ["Canada", "US"],
   modes = ["Remote", "Hybrid", "On-site", "Unspecified"];
 export const blank = {
+  master: "",
   company: "",
   title: "",
   stage: "New",

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  FileText,
   GripVertical,
   Columns3,
   List,
@@ -28,11 +29,15 @@ import {
 import { blank, stages, priorities, markets, modes } from "./model.mjs";
 import "./style.css";
 import { useCardDrag } from "./useCardDrag";
+import { Library, Drafts, type Master, type Draft } from "./library";
 type Job = typeof blank;
 type Ticket = Job & {
   id: number;
   created: number;
   rev: number;
+  drafts?: Draft[];
+  running?: boolean;
+  pending?: string;
   events: { kind: string; body: string; time: number }[];
   files: { id: number; name: string }[];
 };
@@ -131,6 +136,23 @@ function Card({
           <small>{j.market === "US" ? "USD" : "CAD"}</small>
         </span>
       )}
+      {j.running ? (
+        <span className="badge">Tailoring with Codex…</span>
+      ) : j.events[0]?.body.startsWith("Draft failed.") ? (
+        <span className="badge">Draft failed · open for details</span>
+      ) : j.pending ? (
+        <span className="badge">Ready for Can Do</span>
+      ) : j.stage === "Can Do" ? (
+        <span className="badge">Awaiting instructions</span>
+      ) : (
+        j.drafts?.[0] && (
+          <span className="badge">
+            Word v{j.drafts[0].version}{" "}
+            {j.drafts[0].score != null &&
+              " · ATS estimate " + j.drafts[0].score + "%"}
+          </span>
+        )
+      )}
       <span className="foot">
         <span className={"prio p" + p}>
           <Icon />
@@ -165,6 +187,8 @@ async function post(path: string, body?: FormData) {
 }
 function App() {
   const [jobs, setJobs] = useState<Ticket[]>([]),
+    [masters, setMasters] = useState<Master[]>([]),
+    [library, L] = useState(false),
     [demo, setDemo] = useState(false),
     [tab, T] = useState("Board"),
     [query, Q] = useState(""),
@@ -179,7 +203,8 @@ function App() {
   async function load() {
     const r = await fetch("/api");
     const result = await r.json();
-    setJobs(result.jobs);
+    setMasters(result.masters);
+    setJobs(result.jobs.map((j: Ticket) => ({ ...blank, ...j })));
     setDemo(result.demo);
   }
   useEffect(() => {
@@ -191,7 +216,19 @@ function App() {
     const t = setTimeout(() => N(""), 3500);
     return () => clearTimeout(t);
   }, [notice]);
+  useEffect(() => {
+    if (!jobs.some((j) => j.running)) return;
+    const timer = setInterval(
+      () => load().catch(() => err("Could not refresh drafts.")),
+      1500,
+    );
+    return () => clearInterval(timer);
+  }, [jobs]);
   function open(j: Ticket | null) {
+    if (j?.running) {
+      N("Tailoring in progress. You can edit once it finishes.");
+      return;
+    }
     err("");
     E(j);
   }
@@ -202,7 +239,15 @@ function App() {
     const form = new FormData();
     form.set(
       "payload",
-      JSON.stringify({ job, id: job.id, rev: job.rev, note, kind }),
+      JSON.stringify({
+        job: Object.fromEntries(
+          Object.keys(blank).map((k) => [k, job[k as keyof Job]]),
+        ),
+        id: job.id,
+        rev: job.rev,
+        note,
+        kind,
+      }),
     );
     if (file) form.set("file", file);
     try {
@@ -265,6 +310,15 @@ function App() {
           })}
         </nav>
         <i />
+        <button
+          className="library"
+          aria-label="Résumé library"
+          title="Résumé library"
+          onClick={() => L(true)}
+        >
+          <FileText />
+          <span>Résumés</span>
+        </button>
         <span className="local">
           <HardDrive />
           {demo ? "Demo workspace" : "Personal workspace"}
@@ -384,7 +438,8 @@ function App() {
                               const updated = { ...j, stage };
                               if (group === "Priority") updated.priority = row;
                               if (group === "Market") updated.market = row;
-                              if (updated.market !== j.market) open(updated);
+                              if (updated.market !== j.market)
+                                open({ ...updated, master: "" });
                               else save(updated);
                             }}
                           />
@@ -420,8 +475,12 @@ function App() {
           </div>
         )}
       </main>
+      {library && (
+        <Library masters={masters} close={() => L(false)} refresh={load} />
+      )}
       {edit && (
         <Editor
+          masters={masters}
           j={edit}
           close={() => open(null)}
           save={save}
@@ -439,12 +498,14 @@ function App() {
   );
 }
 function Editor({
+  masters,
   j,
   close,
   save,
   busy,
   error,
 }: {
+  masters: Master[];
   j: Ticket;
   close: () => void;
   save: (job: Ticket, note?: string, kind?: string, file?: File) => void;
@@ -471,7 +532,12 @@ function Editor({
         e: React.ChangeEvent<
           HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >,
-      ) => D({ ...data, [key]: e.target.value }),
+      ) =>
+        D({
+          ...data,
+          [key]: e.target.value,
+          ...(key === "market" ? { master: "" } : {}),
+        }),
     };
     return (
       <label className={key === "description" || key === "url" ? "wide" : ""}>
@@ -527,26 +593,24 @@ function Editor({
             </a>
           )}
           {field("description", "Job description")}
-          <h3>Hiring contact</h3>
-          {field("manager", "Name")}
-          {field("email", "Work email", undefined, "email")}
-          {field("linkedin", "LinkedIn URL", undefined, "url")}
-          <h3>Attachments</h3>
-          {j.files.map((f) => (
-            <a key={f.id} className="wide" href={"/api/file/" + f.id}>
-              <Download />
-              {f.name}
-            </a>
-          ))}
-          <label className="wide">
-            Final résumé or attachment · up to 15 MB
-            <input
-              type="file"
-              accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,.txt"
-              onChange={(e) => F(e.target.files?.[0])}
-            />
+          <h3>Résumé & notes</h3>
+          <Drafts drafts={j.drafts ?? []} masters={masters} />
+          <label>
+            Master résumé
+            <select
+              value={data.master}
+              onChange={(e) => D({ ...data, master: e.target.value })}
+            >
+              <option value="">Select a master</option>
+              {masters
+                .filter((m) => m.market === data.market)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label} · {m.name}
+                  </option>
+                ))}
+            </select>
           </label>
-          <h3>Notes & activity</h3>
           <label>
             Note type
             <select value={kind} onChange={(e) => K(e.target.value)}>
@@ -554,9 +618,6 @@ function Editor({
               <option value="Instruction">Tailoring instructions</option>
             </select>
           </label>
-          <small className="hint">
-            Notes are saved locally. AI and contact research are off.
-          </small>
           <textarea
             className="wide"
             rows={3}
@@ -568,6 +629,36 @@ function Editor({
             value={note}
             onChange={(e) => S(e.target.value)}
           />
+          <small className="wide intro">
+            {kind === "Instruction"
+              ? ["New", "Review", "Can Do"].includes(data.stage)
+                ? "When this ticket enters Can Do, Codex receives the job details, master text, latest draft for this master and your instructions. Saving in Can Do starts immediately. Uses your ChatGPT allowance."
+                : "Only New, Review and Can Do support tailoring. This note will be saved without running."
+              : "Comments stay local. Choose Tailoring instructions and a master from Résumés to generate a Word draft in Can Do."}
+            {j.pending && <strong> Pending instructions · {j.pending}</strong>}
+          </small>
+          <h3>Hiring contact</h3>
+          {field("manager", "Name")}
+          {field("email", "Work email", undefined, "email")}
+          {field("linkedin", "LinkedIn URL", undefined, "url")}
+          <h3>Attachments</h3>
+          {j.files
+            .filter((f) => !j.drafts?.some((d) => d.file === f.id))
+            .map((f) => (
+              <a key={f.id} className="wide" href={"/api/file/" + f.id}>
+                <Download />
+                {f.name}
+              </a>
+            ))}
+          <label className="wide">
+            Final résumé or attachment · up to 15 MB
+            <input
+              type="file"
+              accept=".doc,.docx,.pdf,.png,.jpg,.jpeg,.txt"
+              onChange={(e) => F(e.target.files?.[0])}
+            />
+          </label>
+          <h3>Activity</h3>
           {j.events.map((e, i) => (
             <article key={i}>
               <small>
@@ -607,7 +698,9 @@ function Editor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            Save job
+            {kind === "Instruction" && note.trim() && data.stage === "Can Do"
+              ? "Save & tailor"
+              : "Save job"}
           </button>
         </div>
       </form>

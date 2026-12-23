@@ -1,6 +1,6 @@
 {
   "name": "jobtracker",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
@@ -8,18 +8,23 @@
     "start": "npm run build && node server.mjs",
     "demo": "npm run build && node server.mjs --demo",
     "e2e": "node tests/browser.mjs",
-    "test:drag": "node tests/drag.mjs"
+    "test:drag": "node tests/drag.mjs",
+    "test:resumes": "node tests/resumes.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@openai/codex": "^0.180.0",
+    "docx": "^9.19.0",
     "express": "^5.3.0",
     "lucide-react": "^1.96.0",
+    "mammoth": "^1.13.1",
     "multer": "^2.5.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
