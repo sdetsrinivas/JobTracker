@@ -1,18 +1,30 @@
+import { registerFollowups } from "./followups.mjs";
+import { discovery } from "./treg.mjs";
 import express from "express";
 import multer from "multer";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync, renameSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { mkdirSync, existsSync, renameSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { validate } from "./model.mjs";
 import { examples } from "./demo.mjs";
 import { generate as codex, modelOptions, commonEfforts } from "./resume.mjs";
 import { tailoring } from "./tailoring.mjs";
+export function loadTregConfig(dir, env = process.env) {
+  const file = join(dir, ".env");
+  if (!existsSync(file)) return;
+  const config = parseEnv(readFileSync(file, "utf8"));
+  for (const name of ["TREG_TOKEN", "JOBTRACKER_TREG_BUDGET_USD"]) {
+    if (config[name] !== undefined) env[name] ??= config[name];
+  }
+}
 export function create(
   dir,
   demo = false,
   generate = codex,
   models = modelOptions(),
+  transport,
 ) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "jobs.sqlite");
@@ -27,7 +39,7 @@ export function create(
     }
   };
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  if (version > 3) throw Error("Database requires a newer version");
+  if (version > 5) throw Error("Database requires a newer version");
   if (!version) {
     db.exec(`BEGIN;
  CREATE TABLE jobs(id INTEGER PRIMARY KEY, body TEXT, rev INTEGER DEFAULT 1,created INTEGER);
@@ -80,6 +92,26 @@ export function create(
  CREATE TABLE IF NOT EXISTS drafts(job INTEGER REFERENCES jobs,version INTEGER,file INTEGER REFERENCES files,master INTEGER REFERENCES masters,body TEXT,analysis TEXT,PRIMARY KEY(job,version));
  PRAGMA user_version=3; COMMIT;`);
   }
+  if (version < 4) {
+    if (version) snapshot("before-treg-" + Date.now());
+    db.exec(`BEGIN;
+ CREATE TABLE IF NOT EXISTS treg_usage(endpoint TEXT,micros INTEGER,time INTEGER);
+ PRAGMA user_version=4; COMMIT;`);
+  }
+  if (version < 5) {
+    if (version) snapshot("before-receipts-" + Date.now());
+    db.exec("BEGIN");
+    if (
+      !db
+        .prepare("PRAGMA table_info(treg_usage)")
+        .all()
+        .some((c) => c.name === "charged")
+    )
+      db.exec(
+        "ALTER TABLE treg_usage ADD COLUMN charged INTEGER; ALTER TABLE treg_usage ADD COLUMN call_id TEXT;",
+      );
+    db.exec("PRAGMA user_version=5; COMMIT");
+  }
   const app = express();
   app.use((req, res, next) => {
     const host = "127.0.0.1:" + req.socket.localPort;
@@ -116,7 +148,14 @@ export function create(
       .all())
       index.get(f.job).files.push(f);
     resume.decorate(index);
-    res.json({ demo, jobs, models, commonEfforts, masters: resume.masters() });
+    res.json({
+      demo,
+      jobs,
+      models,
+      commonEfforts,
+      treg: treg.status(),
+      masters: resume.masters(),
+    });
   });
   app.get("/api/file/:id", (req, res) => {
     const f = db.prepare("SELECT * FROM files WHERE id=?").get(req.params.id);
@@ -137,9 +176,11 @@ export function create(
   const backup = () => {
     if (!demo) snapshot("daily-" + new Date().toISOString().slice(0, 10));
   };
-  const resume = tailoring({ app, db, upload, backup, generate, models });
+  const treg = discovery({ db, app, backup, demo, transport });
+  const resume = tailoring({ app, db, upload, backup, generate, models, treg });
+  registerFollowups({ app, db, treg, backup, busy: resume.busy });
   app.post("/api/job", upload.single("file"), (req, res) => {
-    const { id, rev, job, note, kind } = JSON.parse(req.body.payload);
+    const { id, rev, job, note, kind, lookup } = JSON.parse(req.body.payload);
     const old = id ? db.prepare("SELECT * FROM jobs WHERE id=?").get(id) : null;
     if (id && old?.rev !== rev)
       return res
@@ -162,7 +203,7 @@ export function create(
     )
       throw Error("Unsupported file type");
     if (resume.busy.has(id)) throw Error("Wait for this draft to finish.");
-    const request = resume.plan(data, before, kind, note);
+    const request = resume.plan(data, before, kind, note, lookup);
     backup();
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -219,6 +260,7 @@ export function create(
 if (import.meta.main) {
   process.umask(0o077);
   const demo = process.argv.includes("--demo");
+  if (!demo) loadTregConfig(import.meta.dirname);
   const dir = join(
     homedir(),
     "Library",

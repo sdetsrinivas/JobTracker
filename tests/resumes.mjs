@@ -38,6 +38,11 @@ const { app, db } = create(
           after: [],
         },
       ],
+      outreach: {
+        linkedin: "Hi [Name], I build API tests.",
+        subject: "QA Engineer",
+        email: "Hi [Name], I am interested in Orbit.",
+      },
       matched: draft.matched,
       missing: draft.missing,
     };
@@ -120,6 +125,8 @@ try {
   await model.selectOption("gpt-6.2-sol");
   assert.equal(await effort.inputValue(), "");
   await effort.selectOption("medium");
+  await page.getByLabel(/Find a fictional contact/).check();
+  await page.getByLabel("Maximum contacts").selectOption("3");
   await save("Save & tailor");
   await card.getByText(/Word v1/).waitFor();
   assert.equal(calls.length, 1);
@@ -127,6 +134,48 @@ try {
   assert.match(calls[0].master, /Playwright/);
   await card.click();
   assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  await page
+    .getByText("No work email for Casey Example. Try Hunter?")
+    .waitFor();
+  await btn("Cancel").click();
+  await page.reload();
+  await card.getByText(/Action required/).waitFor();
+  await card.click();
+  await btn("Approve Hunter · $0").click();
+  await page
+    .getByText(/casey@example.org/)
+    .first()
+    .waitFor();
+  assert.equal(await card.getByText(/Action required/).count(), 0);
+  assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  assert.equal(calls.length, 1);
+  const suggestions = btn("Use for outreach");
+  assert.equal(await suggestions.count(), 3);
+  await page.getByText(/Last contact search.*3 found/).waitFor();
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    1,
+  );
+  await suggestions.nth(1).click();
+  assert.equal(
+    await page.getByLabel("Work email").inputValue(),
+    "sam@example.org",
+  );
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    1,
+  );
+  await suggestions.first().click();
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    2,
+  );
+  assert.equal(
+    await page.getByLabel("Work email").inputValue(),
+    "robin@example.org",
+  );
+  await page.getByText(/Outreach drafts/).click();
+  await page.getByText("Hi Robin, I build API tests.").waitFor();
   const file = await download(
     page.getByRole("link", { name: /Word draft v1/ }),
   );
@@ -134,6 +183,21 @@ try {
     await extract({ buffer: file, originalname: "test.docx" }),
     /Built Playwright/,
   );
+  await instruction("Check employer change");
+  const lookup = page.getByLabel(/Find a fictional contact/);
+  await lookup.check();
+  await page.getByLabel("Employer domain (optional)").fill("example.org");
+  await page.getByLabel("Company *").fill("New Example");
+  assert.equal(await lookup.isChecked(), false);
+  assert.equal(await btn("Use for outreach").count(), 0);
+  assert.equal(await page.getByText(/Outreach drafts/).count(), 0);
+  await lookup.check();
+  assert.equal(
+    await page.getByLabel("Employer domain (optional)").inputValue(),
+    "",
+  );
+  await btn("Cancel").click();
+  await card.click();
   await instruction("Shorten the summary");
   assert.equal(await model.inputValue(), "gpt-6.2-sol");
   await model.selectOption("gpt-6.3-astra");
@@ -151,6 +215,7 @@ try {
   assert.equal(calls[1].previous, undefined);
   await page.reload();
   await card.click();
+  assert.equal(await suggestions.count(), 3);
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);

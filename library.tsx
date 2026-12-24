@@ -1,3 +1,4 @@
+import type { Contact, Messages } from "./discovery";
 import { useRef, useState, useEffect } from "react";
 import { Download, FileText, X, Upload } from "lucide-react";
 export type Master = {
@@ -8,6 +9,12 @@ export type Master = {
 };
 export type Draft = {
   version: number;
+  company?: string;
+  title?: string;
+  candidate?: Contact;
+  contacts?: Contact[];
+  contactCost?: number | null;
+  outreach?: Messages;
   model?: string;
   effort?: string;
   score: number | null;

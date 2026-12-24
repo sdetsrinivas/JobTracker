@@ -589,3 +589,154 @@ a {
     display: none;
   }
 }
+.fetch {
+  border: 1px solid #a9d2cb;
+  background: #f3faf9;
+  padding: 10px 14px;
+  color: #09685f;
+}
+.discovery {
+  max-height: calc(100dvh - 86px);
+}
+.discovery form {
+  height: auto;
+  display: grid;
+  gap: 16px;
+}
+.discovery .query {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.discovery .result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dce2eb;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.discovery .result:has(:checked) {
+  background: #f3faf9;
+  border-color: #9dcfc6;
+}
+.discovery .result input {
+  width: auto;
+  accent-color: #087f73;
+}
+.result small,
+.result b {
+  display: block;
+  color: #526078;
+  margin-top: 5px;
+}
+.draft article {
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+@media (max-width: 630px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading h1 {
+    width: 80%;
+  }
+  .heading i {
+    display: none;
+  }
+  .fetch {
+    margin-right: auto;
+  }
+  .discovery .query {
+    grid-template-columns: 1fr;
+  }
+}
+.balance,
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #066d62;
+  font-weight: 600;
+}
+.balance {
+  background: #e4f5ef;
+  padding: 7px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.balance svg {
+  width: 13px;
+  height: 13px;
+}
+.verified {
+  color: #16703d;
+}
+.verified svg {
+  fill: #16834a;
+  stroke: white;
+  width: 20px;
+  height: 20px;
+}
+.receipts summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-top: 8px;
+}
+.receipts p {
+  margin: 5px 0;
+}
+@media (max-width: 820px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading i {
+    display: none;
+  }
+  .balance {
+    margin-left: auto;
+  }
+  .heading h1 {
+    width: auto;
+  }
+  .heading .fetch {
+    margin-left: auto;
+  }
+}
+@media (max-width: 630px) {
+  .heading .fetch {
+    margin-left: 0;
+  }
+  .balance {
+    order: 5;
+    margin-left: 0;
+  }
+}
+.badge.action,
+.question {
+  background: #fff5dc;
+  color: #854800;
+}
+.question {
+  padding: 16px;
+  border: 1px solid #f3d79b;
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.question small {
+  color: #775222;
+}
+.question p {
+  margin: 6px 0;
+}
+.question > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.question button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

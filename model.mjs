@@ -27,6 +27,10 @@ export const blank = {
   salary: "",
   ask: "",
   url: "",
+  applyUrl: "",
+  domain: "",
+  contactRole: "",
+  contactLimit: "1",
   description: "",
   manager: "",
   linkedin: "",
@@ -46,14 +50,15 @@ export function validate(data) {
   }
   for (const [key, options] of Object.entries({
     stage: stages,
+    contactLimit: ["1", "2", "3"],
     priority: priorities,
     market: markets,
     mode: modes,
   }))
     if (!options.includes(job[key])) throw Error("Invalid " + key);
   if (!job.company || !job.title) throw Error("Enter a company and title");
-  for (const url of [job.url, job.linkedin])
-    if (url && !/^https?:\/\//i.test(url))
+  for (const url of [job.url, job.applyUrl, job.linkedin])
+    if (url && (!URL.canParse(url) || !/^https?:\/\//i.test(url)))
       throw Error("Use a full web address");
   return job;
 }

@@ -1,3 +1,13 @@
+import {
+  EmailDecision,
+  Balance,
+  Verified,
+  charge,
+  Discovery,
+  Outreach,
+  Suggestion,
+  type TregStatus,
+} from "./discovery";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -42,9 +52,25 @@ type Ticket = Job & {
   drafts?: Draft[];
   running?: boolean;
   pending?: string;
+  pendingLookup?: boolean;
   events: { kind: string; body: string; time: number }[];
   files: { id: number; name: string }[];
 };
+function missingEmails(j: Ticket) {
+  const draft = j.drafts?.find((d) => d.contacts);
+  if (
+    j.stage !== "Review" ||
+    !draft ||
+    draft.company !== j.company ||
+    draft.title !== j.title
+  )
+    return [];
+  return (draft.contacts ?? []).flatMap((person, index) =>
+    person.email || person.followup
+      ? []
+      : [{ person, index, version: draft.version }],
+  );
+}
 const colors = [
   "#4877e9",
   "#9460da",
@@ -157,6 +183,9 @@ function Card({
           </span>
         )
       )}
+      {!!missingEmails(j).length && (
+        <span className="badge action">Action required · Missing email</span>
+      )}
       <span className="foot">
         <span className={"prio p" + p}>
           <Icon />
@@ -196,6 +225,8 @@ function App() {
       commonEfforts: [],
     }),
     [masters, setMasters] = useState<Master[]>([]),
+    [treg, setTreg] = useState<TregStatus | null>(null),
+    [searching, showSearch] = useState(false),
     [library, L] = useState(false),
     [demo, setDemo] = useState(false),
     [tab, T] = useState("Board"),
@@ -208,12 +239,15 @@ function App() {
     [busy, B] = useState(false),
     [notice, N] = useState("");
   const board = useRef<HTMLDivElement>(null);
-  async function load() {
+  async function load(reopen?: number) {
     const r = await fetch("/api");
     const result = await r.json();
     setChoices({ models: result.models, commonEfforts: result.commonEfforts });
+    setTreg(result.treg);
     setMasters(result.masters);
-    setJobs(result.jobs.map((j: Ticket) => ({ ...blank, ...j })));
+    const rows = result.jobs.map((j: Ticket) => ({ ...blank, ...j }));
+    setJobs(rows);
+    if (reopen) E(rows.find((j: Ticket) => j.id === reopen) ?? null);
     setDemo(result.demo);
   }
   useEffect(() => {
@@ -241,7 +275,13 @@ function App() {
     err("");
     E(j);
   }
-  async function save(job: Ticket, note = "", kind = "", file?: File) {
+  async function save(
+    job: Ticket,
+    note = "",
+    kind = "",
+    file?: File,
+    lookup = false,
+  ) {
     if (busy) return;
     B(true);
     err("");
@@ -256,6 +296,7 @@ function App() {
         rev: job.rev,
         note,
         kind,
+        lookup,
       }),
     );
     if (file) form.set("file", file);
@@ -355,7 +396,14 @@ function App() {
                 : "Job applications"}
           </h1>
           <span className="count">{filtered.length}</span>
+          {treg && <Balance status={treg} />}
           <i />
+          {treg && (
+            <button className="fetch" onClick={() => showSearch(true)}>
+              <Search />
+              Fetch from Treg
+            </button>
+          )}
           <button className="primary" onClick={() => open(empty)}>
             <Plus />
             Add job
@@ -484,11 +532,56 @@ function App() {
           </div>
         )}
       </main>
+      {searching && treg && (
+        <Discovery
+          status={treg}
+          refresh={load}
+          close={() => showSearch(false)}
+          done={(n) => {
+            showSearch(false);
+            changeTab("Board");
+            N("Imported " + n + " to New");
+          }}
+        />
+      )}
       {library && (
         <Library masters={masters} close={() => L(false)} refresh={load} />
       )}
       {edit && (
         <Editor
+          key={edit.id + "-" + edit.rev}
+          answer={async (version, index, decision, domain) => {
+            if (busy || !treg) return;
+            B(true);
+            err("");
+            try {
+              const r = await fetch("/api/treg/followup", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-JobTracker": "1",
+                },
+                body: JSON.stringify({
+                  id: edit.id,
+                  rev: edit.rev,
+                  version,
+                  index,
+                  decision,
+                  domain,
+                  maxUsd: treg.hunter,
+                }),
+              });
+              if (!r.ok) throw Error(await r.text());
+              const { message } = await r.json();
+              await load(edit.id);
+              N(message);
+            } catch (e) {
+              err(String(e));
+            } finally {
+              B(false);
+            }
+          }}
+          treg={treg}
           choices={choices}
           masters={masters}
           j={edit}
@@ -508,6 +601,8 @@ function App() {
   );
 }
 function Editor({
+  answer,
+  treg,
   choices,
   masters,
   j,
@@ -516,15 +611,29 @@ function Editor({
   busy,
   error,
 }: {
+  treg: TregStatus | null;
+  answer: (
+    version: number,
+    index: number,
+    decision: string,
+    domain: string,
+  ) => void;
   choices: Choices;
   masters: Master[];
   j: Ticket;
   close: () => void;
-  save: (job: Ticket, note?: string, kind?: string, file?: File) => void;
+  save: (
+    job: Ticket,
+    note?: string,
+    kind?: string,
+    file?: File,
+    lookup?: boolean,
+  ) => void;
   busy: boolean;
   error: string;
 }) {
   const [data, D] = useState(j),
+    [lookup, setLookup] = useState(false),
     [note, S] = useState(""),
     [kind, K] = useState("Comment"),
     [file, F] = useState<File>();
@@ -532,6 +641,33 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  const questions = missingEmails(j);
+  const dirty = data !== j || !!file || !!note.trim();
+  const scoped = j.drafts?.filter((d) => d.company === data.company) ?? [];
+  const candidates = scoped
+    .flatMap((d) => d.contacts ?? (d.candidate ? [d.candidate] : []))
+    .filter(
+      (p, i, all) =>
+        all.findIndex(
+          (q) =>
+            q.name === p.name ||
+            (q.email && q.email === p.email) ||
+            (q.linkedin && q.linkedin === p.linkedin),
+        ) === i,
+    )
+    .slice(0, 3);
+  const receipt = scoped.find((d) => d.contactCost !== undefined);
+  const verified = candidates.some(
+    (c) =>
+      c.email &&
+      c.email.toLowerCase() === data.email.trim().toLowerCase() &&
+      c.status.toLowerCase() === "verified",
+  );
+  const latest = j.drafts?.[0];
+  const messages =
+    latest?.company === data.company && latest?.title === data.title
+      ? latest.outreach
+      : undefined;
   const levels =
     choices.models.find((m) => m.id === data.model)?.levels ??
     choices.commonEfforts;
@@ -547,12 +683,15 @@ function Editor({
         e: React.ChangeEvent<
           HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >,
-      ) =>
+      ) => {
+        if (key === "company") setLookup(false);
         D({
           ...data,
           [key]: e.target.value,
+          ...(key === "company" ? { domain: "", contactRole: "" } : {}),
           ...(key === "market" ? { master: "" } : {}),
-        }),
+        });
+      },
     };
     return (
       <label className={key === "description" || key === "url" ? "wide" : ""}>
@@ -576,11 +715,12 @@ function Editor({
     );
   }
   return (
-    <dialog ref={ref} onCancel={close}>
+    <dialog ref={ref} onCancel={(e) => (busy ? e.preventDefault() : close())}>
       <form
+        inert={busy}
         onSubmit={(e) => {
           e.preventDefault();
-          save(data, note, kind, file);
+          save(data, note, kind, file, lookup);
         }}
       >
         <div className="bar">
@@ -591,6 +731,27 @@ function Editor({
           </button>
         </div>
         <div className="fields">
+          {treg &&
+            questions.map(({ person, version, index }) => (
+              <EmailDecision
+                key={index}
+                person={person}
+                domain={j.domain}
+                status={treg}
+                disabled={dirty || busy}
+                answer={(decision, domain) =>
+                  answer(version, index, decision, domain)
+                }
+              />
+            ))}
+          {questions.length > 0 && dirty && (
+            <small className="wide hint">
+              Save or discard edits before answering.
+            </small>
+          )}
+          {j.events[0]?.body.startsWith("Hunter ·") && (
+            <small className="wide intro">{j.events[0].body}</small>
+          )}
           {field("company", "Company *")}
           {field("title", "Job title *")}
           {field("stage", "Stage", stages)}
@@ -605,6 +766,11 @@ function Editor({
           {/^https?:\/\//i.test(data.url) && (
             <a href={data.url} target="_blank" rel="noreferrer">
               Open job <ExternalLink />
+            </a>
+          )}
+          {data.applyUrl && /^https?:\/\//i.test(data.applyUrl) && (
+            <a href={data.applyUrl} target="_blank" rel="noreferrer">
+              Apply on employer site <ExternalLink />
             </a>
           )}
           {field("description", "Job description")}
@@ -735,9 +901,84 @@ function Editor({
             {j.pending && <strong> Pending instructions · {j.pending}</strong>}
           </small>
           <h3>Hiring contact</h3>
+          {kind === "Instruction" &&
+            treg &&
+            ["New", "Review", "Can Do"].includes(data.stage) && (
+              <>
+                <label className="wide intro">
+                  <span>
+                    <input
+                      style={{ width: "auto" }}
+                      type="checkbox"
+                      disabled={!treg.connected}
+                      checked={lookup}
+                      onChange={(e) => setLookup(e.target.checked)}
+                    />{" "}
+                    {treg.demo
+                      ? "Find a fictional contact · free demo"
+                      : "Find a possible contact · up to $" +
+                        (treg.contact * Number(data.contactLimit)).toFixed(5) +
+                        " USD"}
+                  </span>
+                  <small>
+                    {treg.connected
+                      ? "One lookup after successful tailoring in Can Do. Only the employer name or domain and target role go to Treg."
+                      : "Connect via Fetch from Treg first."}
+                  </small>
+                </label>
+                {lookup && (
+                  <>
+                    {field("contactLimit", "Maximum contacts", ["1", "2", "3"])}
+                    <small className="hint">
+                      One search, up to {data.contactLimit} results. Only
+                      verified work emails receive a checkmark.
+                    </small>
+                    {field("domain", "Employer domain (optional)")}
+                    {field(
+                      "contactRole",
+                      "Target role (default Technical Recruiter)",
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          {j.pendingLookup &&
+            j.company === data.company &&
+            j.title === data.title && (
+              <small className="wide hint">
+                Contact lookup queued with these instructions.
+              </small>
+            )}
+          {receipt && (
+            <small className="wide intro">
+              Last contact search · {charge(receipt.contactCost ?? null)} ·{" "}
+              {receipt.contacts?.length ?? 0} found
+            </small>
+          )}
+          {candidates.length > 0 && (
+            <small className="wide hint">
+              Choose a primary recipient. All suggestions remain on this ticket.
+            </small>
+          )}
+          {candidates.map((candidate) => (
+            <Suggestion
+              key={candidate.name}
+              person={candidate}
+              accept={() =>
+                D({
+                  ...data,
+                  manager: candidate.name,
+                  email: candidate.email,
+                  linkedin: candidate.linkedin,
+                })
+              }
+            />
+          ))}
           {field("manager", "Name")}
           {field("email", "Work email", undefined, "email")}
+          {verified && <Verified />}
           {field("linkedin", "LinkedIn URL", undefined, "url")}
+          {messages && <Outreach messages={messages} name={data.manager} />}
           <h3>Attachments</h3>
           {j.files
             .filter((f) => !j.drafts?.some((d) => d.file === f.id))
@@ -795,9 +1036,11 @@ function Editor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {kind === "Instruction" && note.trim() && data.stage === "Can Do"
-              ? "Save & tailor"
-              : "Save job"}
+            {busy
+              ? "Working…"
+              : kind === "Instruction" && note.trim() && data.stage === "Can Do"
+                ? "Save & tailor"
+                : "Save job"}
           </button>
         </div>
       </form>
