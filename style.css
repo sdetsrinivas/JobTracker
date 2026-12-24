@@ -740,3 +740,68 @@ a {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+dialog.ticket {
+  margin: auto;
+  width: min(960px, 96vw);
+  height: min(920px, 92dvh);
+  border-radius: 16px;
+  box-shadow: 0 20px 70px #12213940;
+}
+.ticket .bar {
+  flex: none;
+}
+.ticket .bar h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ticket .fields {
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1;
+}
+.ticket-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(
+      0,
+      0.85fr
+    ) minmax(0, 0.65fr);
+  gap: 12px;
+}
+.ticket label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ticket textarea {
+  resize: vertical;
+  line-height: 1.5;
+  min-height: 110px;
+}
+.ticket .note-editor textarea {
+  min-height: 130px;
+  border-color: #89b7b2;
+  background: #f9fdfc;
+}
+@media (max-width: 820px) {
+  .ticket-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ticket .fields {
+    padding: 14px;
+    gap: 12px;
+  }
+  .ticket .bar {
+    gap: 3px;
+    padding: 10px;
+  }
+  .ticket .bar button {
+    padding: 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 540px) {
+  .ticket .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

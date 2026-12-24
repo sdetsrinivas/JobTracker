@@ -1,3 +1,7 @@
+# Unreleased
+
+Centered the ticket editor and brought instructions to the top. Removed List and Archived navigation. Existing archived records remain recoverable through Trash. Tailoring now requires a DOCX master to preserve styling.
+
 # 0.4.0
 
 Optional Treg searches, selective imports, duplicate checks, account balance, charge receipts, local budget tracking, up to three contact suggestions, verified email indicators, individually approved Hunter follow-ups and copyable outreach drafts. Added optional local .env configuration.

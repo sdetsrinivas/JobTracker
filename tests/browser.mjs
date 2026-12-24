@@ -25,14 +25,44 @@ try {
   await page.locator(".lane").nth(1).getByText("Orbit").waitFor();
   await orbit.click();
   await page.getByLabel("Note type").selectOption("Instruction");
-  await page.locator("textarea").last().fill("Remove K6");
-  await page
-    .locator("[type=file]")
-    .setInputFiles({
-      name: "final.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("example"),
-    });
+  assert.equal(
+    (await button("List").count()) + (await button("Archived").count()),
+    0,
+  );
+  assert.equal(
+    await page.getByLabel("Stage").locator('option[value="Archived"]').count(),
+    0,
+  );
+  const instructions = page.getByPlaceholder("Describe what to change…");
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator("dialog").boundingBox();
+    assert(
+      Math.abs(box.x + box.width / 2 - width / 2) < 1 &&
+        Math.abs(box.y + box.height / 2 - height / 2) < 1,
+    );
+    const note = await instructions.boundingBox();
+    const footer = await page.locator("form .bar").last().boundingBox();
+    assert(
+      note.height >= 110 && note.y + note.height <= footer.y && note.y >= box.y,
+    );
+    assert(
+      await page
+        .locator(".ticket .fields")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+  }
+  await page.setViewportSize({ width: 1380, height: 880 });
+  await page.screenshot({ path: "/tmp/jt-ticket-check.png" });
+  await instructions.fill("Remove K6");
+  await page.locator("[type=file]").setInputFiles({
+    name: "final.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("example"),
+  });
   await page.getByLabel("Stage").selectOption("Applied");
   await save();
   await page.reload();

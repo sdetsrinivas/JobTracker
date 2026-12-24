@@ -1,6 +1,6 @@
 # JobTracker handoff
 
-Milestones 1–3 are accepted. Milestone 4 is planned and has not started. Wait for the user's go-ahead.
+Milestones 1–3 are accepted. Milestone 4 is on hold. The separate bug-fix branch is awaiting review for a centered ticket editor, simpler navigation and DOCX-only tailoring. Wait for approval before merging.
 
 | Milestone | Accepted scope | Pull requests |
 | --- | --- | --- |

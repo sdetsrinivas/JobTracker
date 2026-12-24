@@ -1,5 +1,5 @@
 import { template } from "./word-template.mjs";
-import { extract, word, generationFlags } from "./resume.mjs";
+import { extract, generationFlags } from "./resume.mjs";
 import { markets } from "./model.mjs";
 
 export function tailoring({ db, app, upload, backup, generate, models, treg }) {
@@ -94,9 +94,9 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
       throw Error(
         "Select a master résumé for this market and enter the job description first.",
       );
-    if (/\.pdf$/i.test(master.name) && data.pdfLayout !== data.master)
+    if (!/\.docx$/i.test(master.name))
       throw Error(
-        "Select a Word master to preserve formatting or approve the simple PDF conversion layout.",
+        "Select the original DOCX master to preserve formatting. PDFs are for reference only.",
       );
     if (data.stage === "Can Do")
       return { master, instructions: request, research };
@@ -127,15 +127,13 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
         ? db.prepare("SELECT content FROM files WHERE id=?").get(last.file)
             .content
         : master.content;
-      const original = /\.docx$/i.test(master.name)
-        ? await template(source)
-        : null;
+      const original = await template(source);
       const result = await generate(
         {
           job: { company, title, market, description },
           instructions,
           master: master.text,
-          paragraphs: original?.lines,
+          paragraphs: original.lines,
           previous: previous?.sections && {
             name: previous.name,
             contact: previous.contact,
@@ -144,9 +142,7 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
         },
         options,
       );
-      const content = original
-        ? await original.render(result.edits)
-        : await word(result);
+      const content = await original.render(result.edits);
       let contacts, contactCost;
       if (research && data.stage === "Can Do" && instructions.trim()) {
         try {
