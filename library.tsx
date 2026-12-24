@@ -12,6 +12,8 @@ export type Draft = {
   company?: string;
   title?: string;
   candidate?: Contact;
+  contacts?: Contact[];
+  contactCost?: number | null;
   outreach?: Messages;
   model?: string;
   effort?: string;

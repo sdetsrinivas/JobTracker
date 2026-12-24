@@ -1,10 +1,24 @@
 import { useState, useRef, useEffect } from "react";
-import { X, Search, Copy, ExternalLink } from "lucide-react";
+import {
+  X,
+  Search,
+  Copy,
+  ExternalLink,
+  BadgeCheck,
+  RefreshCw,
+} from "lucide-react";
 import { blank } from "./model.mjs";
 export type TregStatus = {
   demo: boolean;
   connected: boolean;
   spent: number;
+  revision: number;
+  history: {
+    label: string;
+    amount: number | null;
+    reserved: number;
+    time: number;
+  }[];
   budget: number;
   search: number;
   contact: number;
@@ -28,6 +42,50 @@ async function api(path: string, body: object) {
   if (!r.ok) throw Error(await r.text());
   return r.json();
 }
+export function charge(amount: number | null) {
+  return amount === null
+    ? "Charge unavailable"
+    : "$" + amount.toFixed(6) + " USD";
+}
+export function Balance({ status }: { status: TregStatus }) {
+  const [amount, A] = useState<number | null>(),
+    [refresh, R] = useState(0);
+  useEffect(() => {
+    if (status.demo || !status.connected) return;
+    const controller = new AbortController();
+    A(undefined);
+    fetch("/api/treg/balance", { signal: controller.signal })
+      .then((r) => r.json())
+      .then((v) => {
+        if (!controller.signal.aborted) A(v.balance);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) A(null);
+      });
+    return () => controller.abort();
+  }, [status.demo, status.connected, status.revision, refresh]);
+  if (status.demo || !status.connected)
+    return (
+      <span className="balance">
+        Treg · {status.demo ? "Free demo" : "Disconnected"}
+      </span>
+    );
+  return (
+    <button
+      className="balance"
+      title="Refresh prepaid Treg team balance in USD"
+      onClick={() => R(refresh + 1)}
+    >
+      Treg balance ·{" "}
+      {amount === undefined
+        ? "…"
+        : amount === null
+          ? "Unavailable"
+          : "$" + amount.toFixed(6)}
+      <RefreshCw />
+    </button>
+  );
+}
 export function Discovery({
   status,
   refresh,
@@ -42,7 +100,11 @@ export function Discovery({
   const ref = useRef<HTMLDialogElement>(null);
   const [error, err] = useState(""),
     [busy, B] = useState(false),
-    [preview, P] = useState<{ id: string; results: Result[] } | null>(null),
+    [preview, P] = useState<{
+      id: string;
+      amount: number | null;
+      results: Result[];
+    } | null>(null),
     [selected, S] = useState<number[]>([]);
   useEffect(() => {
     ref.current?.showModal();
@@ -75,10 +137,21 @@ export function Discovery({
           ) : (
             <>
               Local budget · ${status.spent.toFixed(5)} of ${status.budget} USD
-              reserved
               <br />
-              Estimates include failed and empty requests. Check Treg for actual
-              charges.
+              Confirmed charges plus reservations for requests without a
+              receipt.
+              {!!status.history.length && (
+                <details className="receipts">
+                  <summary>Recent charges</summary>
+                  {status.history.map((r, i) => (
+                    <p key={i}>
+                      {r.label} · {new Date(r.time).toLocaleString()} ·{" "}
+                      {charge(r.amount)}{" "}
+                      {r.amount === null && "($" + r.reserved + " reserved)"}
+                    </p>
+                  ))}
+                </details>
+              )}
             </>
           )}
         </div>
@@ -197,6 +270,9 @@ export function Discovery({
             </form>
           ) : (
             <>
+              <strong className="wide intro">
+                Search cost · {charge(preview.amount)}
+              </strong>
               <div className="bar wide">
                 <strong>
                   {preview.results.length} results · {selected.length} selected
@@ -293,6 +369,16 @@ export function Outreach({
     </details>
   );
 }
+export function Verified() {
+  return (
+    <span
+      className="verified"
+      title="Provider reports this work email as verified. Hiring responsibility is unconfirmed."
+    >
+      <BadgeCheck /> Verified email
+    </span>
+  );
+}
 export function Suggestion({
   person,
   accept,
@@ -307,7 +393,12 @@ export function Suggestion({
       <small>Hiring responsibility unconfirmed. Verify before using.</small>
       {person.email && (
         <p>
-          {person.email} · {person.status || "Unverified"}
+          {person.email} ·{" "}
+          {person.status.toLowerCase() === "verified" ? (
+            <Verified />
+          ) : (
+            person.status || "Unverified"
+          )}
         </p>
       )}
       {person.linkedin && (
@@ -321,7 +412,7 @@ export function Suggestion({
         </a>
       )}
       <button type="button" onClick={accept}>
-        Fill contact fields
+        Use for outreach
       </button>
     </article>
   );

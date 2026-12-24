@@ -126,6 +126,7 @@ try {
   assert.equal(await effort.inputValue(), "");
   await effort.selectOption("medium");
   await page.getByLabel(/Find a fictional contact/).check();
+  await page.getByLabel("Maximum contacts").selectOption("3");
   await save("Save & tailor");
   await card.getByText(/Word v1/).waitFor();
   assert.equal(calls.length, 1);
@@ -133,7 +134,27 @@ try {
   assert.match(calls[0].master, /Playwright/);
   await card.click();
   assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
-  await btn("Fill contact fields").click();
+  const suggestions = btn("Use for outreach");
+  assert.equal(await suggestions.count(), 3);
+  await page.getByText(/Last contact search.*3 found/).waitFor();
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    1,
+  );
+  await suggestions.nth(1).click();
+  assert.equal(
+    await page.getByLabel("Work email").inputValue(),
+    "sam@example.org",
+  );
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    1,
+  );
+  await suggestions.first().click();
+  assert.equal(
+    await page.getByText("Verified email", { exact: true }).count(),
+    2,
+  );
   assert.equal(
     await page.getByLabel("Work email").inputValue(),
     "robin@example.org",
@@ -153,7 +174,7 @@ try {
   await page.getByLabel("Employer domain (optional)").fill("example.org");
   await page.getByLabel("Company *").fill("New Example");
   assert.equal(await lookup.isChecked(), false);
-  assert.equal(await btn("Fill contact fields").count(), 0);
+  assert.equal(await btn("Use for outreach").count(), 0);
   assert.equal(await page.getByText(/Outreach drafts/).count(), 0);
   await lookup.check();
   assert.equal(
@@ -179,6 +200,7 @@ try {
   assert.equal(calls[1].previous, undefined);
   await page.reload();
   await card.click();
+  assert.equal(await suggestions.count(), 3);
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);

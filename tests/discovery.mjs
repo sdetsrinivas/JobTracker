@@ -26,6 +26,7 @@ try {
     await page.getByText("Cedar Example", { exact: false }).last().waitFor();
   };
   await search();
+  await page.getByText("Search cost · $0.000000 USD").waitFor();
   await page.screenshot({ path: "/tmp/jt3-preview.png" });
   await page.getByRole("checkbox").last().uncheck();
   await btn("Import 2 to New").click();

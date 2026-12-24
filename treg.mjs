@@ -72,7 +72,36 @@ export function parseJobs(response, market) {
     ];
   });
 }
-export async function callTreg(endpoint, params, token) {
+function micros(value) {
+  return /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value))
+    ? Number(value)
+    : null;
+}
+export async function accountBalance(token) {
+  const get = async (path) => {
+    const response = await fetch("https://treg.to/" + path, {
+      headers: { "X-Treg-Token": token },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw Error("Balance unavailable");
+    return response.json();
+  };
+  const home = await get("home");
+  const balance = micros(
+    home.balance_micro ??
+      home.balance?.balance_micro ??
+      home.team?.balance_micro ??
+      home.team?.balance?.balance_micro,
+  );
+  if (balance !== null) return balance;
+  const id = home.team?.id ?? home.team?.org_id ?? home.org_id;
+  if (!id) return null;
+  return micros(
+    (await get("orgs/" + encodeURIComponent(id) + "/balance")).balance_micro,
+  );
+}
+export async function callTreg(endpoint, params, token, record) {
   let r;
   try {
     r = await fetch("https://treg.to/call/" + endpoint, {
@@ -91,6 +120,10 @@ export async function callTreg(endpoint, params, token) {
       "Treg did not respond. Check your connection and Treg usage before retrying.",
     );
   }
+  record(
+    micros(r.headers.get("X-Treg-Cost-Micro")),
+    r.headers.get("X-Treg-Call-Id"),
+  );
   if (!r.ok)
     throw Error(
       [401, 403].includes(r.status)
@@ -136,19 +169,58 @@ function simulate(endpoint, params) {
         name: "Robin Example",
         title: "Technical Recruiter",
         company: { name: params.q, domain: "example.org" },
-        email: { value: "robin@example.org", status: "unverified" },
+        email: { value: "robin@example.org", status: "verified" },
       },
-    ],
+      {
+        name: "Sam Example",
+        title: "Talent Partner",
+        company: { domain: "example.org" },
+        email: { value: "sam@example.org", status: "unknown" },
+      },
+      {
+        name: "Casey Example",
+        title: "Recruiting Lead",
+        company: { domain: "example.org" },
+      },
+    ].slice(0, params.limit),
   };
 }
 export function discovery({ db, app, backup, demo, transport = callTreg }) {
   let token = demo ? "" : process.env.TREG_TOKEN?.trim();
+  let revision = 0;
+  app.get("/api/treg/balance", async (_, res) => {
+    const current = token;
+    if (demo || !current) return res.json({ balance: null });
+    try {
+      const amount = await accountBalance(current);
+      res.json({
+        balance: current === token && amount !== null ? amount / 1e6 : null,
+      });
+    } catch {
+      res.json({ balance: null });
+    }
+  });
   const spent = () =>
-    db.prepare("SELECT coalesce(sum(micros),0) total FROM treg_usage").get()
-      .total;
+    db
+      .prepare(
+        "SELECT coalesce(sum(coalesce(charged,micros)),0) total FROM treg_usage",
+      )
+      .get().total;
   const status = () => ({
     connected: demo || !!token,
     demo,
+    revision,
+    history: db
+      .prepare(
+        "SELECT endpoint,micros,charged,time FROM treg_usage ORDER BY rowid DESC LIMIT 10",
+      )
+      .all()
+      .map((r) => ({
+        label: r.endpoint === jobs ? "Job search" : "Contact search",
+        time: r.time,
+        amount: r.charged === null ? null : r.charged / 1e6,
+        reserved: r.micros / 1e6,
+      })),
     spent: spent() / 1e6,
     budget: limit / 1e6,
     search: demo ? 0 : prices[jobs] / 1e6,
@@ -164,29 +236,43 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
     )
       throw Error("Invalid token.");
     token = value;
+    revision++;
     res.json(status());
   });
   const active = new Set();
   async function request(endpoint, params) {
-    if (demo) return simulate(endpoint, params);
+    if (demo) return { response: simulate(endpoint, params), amount: 0 };
     if (!token) throw Error("Connect Treg first.");
     if (active.has(endpoint))
       throw Error("A request is already running. Try again when it finishes.");
-    const cost = prices[endpoint];
+    const cost = prices[endpoint] * (endpoint === people ? params.limit : 1);
     if (!Number.isSafeInteger(limit) || limit < 0)
       throw Error("Invalid local budget.");
     backup();
     const reserved = db
       .prepare(
-        "INSERT INTO treg_usage(endpoint,micros,time) SELECT ?,?,? WHERE (SELECT coalesce(sum(micros),0) FROM treg_usage)+?<=?",
+        "INSERT INTO treg_usage(endpoint,micros,time) SELECT ?,?,? WHERE (SELECT coalesce(sum(coalesce(charged,micros)),0) FROM treg_usage)+?<=?",
       )
       .run(endpoint, cost, Date.now(), cost, limit);
     if (!reserved.changes)
       throw Error("This request exceeds the local budget.");
     active.add(endpoint);
     try {
-      return await transport(endpoint, params, token);
+      let amount = null;
+      const response = await transport(
+        endpoint,
+        params,
+        token,
+        (charged, callId) => {
+          db.prepare(
+            "UPDATE treg_usage SET charged=?,call_id=? WHERE rowid=?",
+          ).run(charged, callId, reserved.lastInsertRowid);
+          if (charged !== null) amount = charged / 1e6;
+        },
+      );
+      return { response, amount };
     } finally {
+      revision++;
       active.delete(endpoint);
     }
   }
@@ -223,7 +309,7 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
     ]
       .filter(Boolean)
       .join(", ");
-    const response = await request(jobs, {
+    const { response, amount } = await request(jobs, {
       query,
       location,
       postedLimit,
@@ -231,7 +317,7 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
     });
     const batch = parseJobs(response, market);
     preview = { id: crypto.randomUUID(), batch };
-    res.json({ id: preview.id, results: classify(batch) });
+    res.json({ id: preview.id, results: classify(batch), amount });
   });
   app.post("/api/treg/import", (req, res) => {
     if (
@@ -271,38 +357,53 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
   async function contact(job) {
     const domain = job.domain.toLowerCase().replace(/^www\./, "");
     const title = job.contactRole || "Technical Recruiter";
+    const limit = Number(job.contactLimit);
     const params = domain
-      ? { where: { company: { domain }, person: { title } }, limit: 1 }
-      : { q: title + " at " + job.company, limit: 1 };
-    const row = (await request(people, params))?.data?.[0];
-    if (!row?.name) return null;
-    const site = clean(row.company?.domain)
-      .toLowerCase()
-      .replace(/^www\./, "");
-    if (
-      !demo &&
-      (domain
-        ? domain !== site
-        : key(clean(row.company?.name)) !== key(job.company))
-    )
-      return null;
-    const email = clean(row.email?.value);
-    const linkedin = url(row.linkedin);
-    return {
-      name: clean(row.name),
-      role: clean(row.title),
-      linkedin: /^https:\/\/([a-z]+\.)?linkedin\.com\/in\//i.test(linkedin)
-        ? linkedin
-        : "",
-      email:
-        site &&
-        email.toLowerCase().endsWith("@" + site) &&
-        /^[^\s@]+@[^\s@]+$/.test(email)
-          ? email
+      ? { where: { company: { domain }, person: { title } }, limit }
+      : { q: title + " at " + job.company, limit };
+    const { response, amount } = await request(people, params);
+    const contacts = [];
+    for (const row of (response.data ?? []).slice(0, limit)) {
+      if (!clean(row?.name)) continue;
+      const site = clean(row.company?.domain)
+        .toLowerCase()
+        .replace(/^www\./, "");
+      if (
+        !demo &&
+        (domain
+          ? domain !== site
+          : key(clean(row.company?.name)) !== key(job.company))
+      )
+        continue;
+      const email = clean(row.email?.value);
+      const linkedin = url(row.linkedin);
+      const person = {
+        name: clean(row.name),
+        role: clean(row.title),
+        linkedin: /^https:\/\/([a-z]+\.)?linkedin\.com\/in\//i.test(linkedin)
+          ? linkedin
           : "",
-      status: clean(row.email?.status),
-      source: url(row.source_url),
-    };
+        email:
+          site &&
+          email.toLowerCase().endsWith("@" + site) &&
+          /^[^\s@]+@[^\s@]+$/.test(email)
+            ? email
+            : "",
+        status: clean(row.email?.status),
+        source: url(row.source_url),
+      };
+      if (
+        !contacts.some(
+          (c) =>
+            (person.email &&
+              person.email.toLowerCase() === c.email.toLowerCase()) ||
+            (person.linkedin && person.linkedin === c.linkedin) ||
+            key(person.name) === key(c.name),
+        )
+      )
+        contacts.push(person);
+    }
+    return { contacts, amount };
   }
   return { status, contact };
 }

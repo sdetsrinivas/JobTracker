@@ -73,7 +73,8 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
       : !!pending &&
         before.pendingLookup === true &&
         before.domain === data.domain &&
-        before.contactRole === data.contactRole;
+        before.contactRole === data.contactRole &&
+        (before.contactLimit ?? "1") === data.contactLimit;
     if (data.pending) data.pendingLookup = research;
     const request = instruction || (entering ? pending : "");
     if (!request || !["New", "Review", "Can Do"].includes(data.stage)) return;
@@ -146,14 +147,19 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
       const content = original
         ? await original.render(result.edits)
         : await word(result);
-      let candidate;
+      let contacts, contactCost;
       if (research && data.stage === "Can Do" && instructions.trim()) {
         try {
-          candidate = await treg.contact(data);
+          const receipt = await treg.contact(data);
+          contacts = receipt.contacts;
+          contactCost = receipt.amount;
           log(
-            candidate
-              ? "Possible contact found. Verify before using."
-              : "No matching contact found.",
+            "Contact search · " +
+              contacts.length +
+              " found · " +
+              (contactCost === null
+                ? "charge unavailable"
+                : "$" + contactCost.toFixed(6) + " USD"),
           );
         } catch {
           log(
@@ -191,7 +197,8 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
             ...options,
             company,
             title,
-            candidate,
+            contacts,
+            contactCost,
             outreach: result.outreach,
           }),
         );

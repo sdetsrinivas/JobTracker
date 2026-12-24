@@ -30,6 +30,7 @@ export const blank = {
   applyUrl: "",
   domain: "",
   contactRole: "",
+  contactLimit: "1",
   description: "",
   manager: "",
   linkedin: "",
@@ -49,6 +50,7 @@ export function validate(data) {
   }
   for (const [key, options] of Object.entries({
     stage: stages,
+    contactLimit: ["1", "2", "3"],
     priority: priorities,
     market: markets,
     mode: modes,

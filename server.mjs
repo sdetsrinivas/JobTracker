@@ -29,7 +29,7 @@ export function create(
     }
   };
   const version = db.prepare("PRAGMA user_version").get().user_version;
-  if (version > 4) throw Error("Database requires a newer version");
+  if (version > 5) throw Error("Database requires a newer version");
   if (!version) {
     db.exec(`BEGIN;
  CREATE TABLE jobs(id INTEGER PRIMARY KEY, body TEXT, rev INTEGER DEFAULT 1,created INTEGER);
@@ -87,6 +87,20 @@ export function create(
     db.exec(`BEGIN;
  CREATE TABLE IF NOT EXISTS treg_usage(endpoint TEXT,micros INTEGER,time INTEGER);
  PRAGMA user_version=4; COMMIT;`);
+  }
+  if (version < 5) {
+    if (version) snapshot("before-receipts-" + Date.now());
+    db.exec("BEGIN");
+    if (
+      !db
+        .prepare("PRAGMA table_info(treg_usage)")
+        .all()
+        .some((c) => c.name === "charged")
+    )
+      db.exec(
+        "ALTER TABLE treg_usage ADD COLUMN charged INTEGER; ALTER TABLE treg_usage ADD COLUMN call_id TEXT;",
+      );
+    db.exec("PRAGMA user_version=5; COMMIT");
   }
   const app = express();
   app.use((req, res, next) => {

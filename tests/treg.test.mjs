@@ -30,7 +30,8 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
       outreach: { linkedin: "Hi [Name], hello", subject: "QA", email: "Hello" },
     }),
     [],
-    async (id, params, token) => {
+    async (id, params, token, record) => {
+      record(id.startsWith("anyapi") ? 31200 : 950, "fixture");
       assert.equal(token, "test-token");
       calls.push({ id, params });
       if (id.startsWith("anyapi"))
@@ -88,6 +89,7 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
   await post("treg/token", { token: "test-token" });
   assert(!JSON.stringify(await state()).includes("test-token"));
   const batch = await (await post("treg/search", query)).json();
+  assert.equal(batch.amount, 0.0312);
   assert.equal(batch.results.length, 2);
   assert(batch.results[1].duplicate);
   assert.equal(calls[0].params.location, "Toronto, Canada");
@@ -110,7 +112,13 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
       JSON.stringify({
         id: j.id,
         rev: j.rev,
-        job: { ...j, stage, domain: "example.org", master: "1" },
+        job: {
+          ...j,
+          stage,
+          domain: "example.org",
+          master: "1",
+          contactLimit: "3",
+        },
         kind,
         note,
         lookup,
@@ -147,11 +155,12 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
       company: { domain: "example.org" },
       person: { title: "Technical Recruiter" },
     },
-    limit: 1,
+    limit: 3,
   });
   const draft = (await job()).drafts[0];
-  assert.equal(draft.candidate.name, "Casey Example");
-  assert.equal(draft.candidate.email, "");
+  assert.equal(draft.contacts[0].name, "Casey Example");
+  assert.equal(draft.contacts[0].email, "");
+  assert.equal(draft.contactCost, 0.00095);
   assert.equal(draft.outreach.subject, "QA");
   assert.equal((await state()).treg.spent, 0.03215);
   await save("Can Do", "", "", false);
@@ -162,4 +171,45 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
   await save("Can Do", "Shorten draft", "Instruction");
   assert.equal((await job()).stage, "Review");
   assert.equal(calls.length, 2);
+});
+test("account balance, actual receipts and absent billing headers stay distinct", async (t) => {
+  const { accountBalance, callTreg } = await import("../treg.mjs");
+  let charge = "0";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers["X-Treg-Token"], "fictional");
+    if (url.endsWith("/home")) return Response.json({ team: { id: 123 } });
+    if (url.endsWith("/orgs/123/balance"))
+      return Response.json({ balance_micro: 765432 });
+    const headers = { "X-Treg-Call-Id": "example" };
+    if (charge !== null) headers["X-Treg-Cost-Micro"] = charge;
+    return Response.json({ costUsd: 50 }, { headers });
+  });
+  assert.equal(await accountBalance("fictional"), 765432);
+  for (const value of [0, 1900, null]) {
+    charge = value === null ? null : String(value);
+    let receipt;
+    await callTreg(
+      "crawl4ai.people.search",
+      { limit: 3 },
+      "fictional",
+      (n, id) => {
+        receipt = [n, id];
+      },
+    );
+    assert.deepEqual(receipt, [value, "example"]);
+  }
+});
+test("existing v4 reservations remain unconfirmed after upgrade", () => {
+  const dir = mkdtempSync(tmpdir() + "/usage-");
+  const old = create(dir).db;
+  old.exec(
+    "DROP TABLE treg_usage;CREATE TABLE treg_usage(endpoint TEXT,micros INTEGER,time INTEGER); INSERT INTO treg_usage VALUES('anyapi.linkedin.search.jobs.full',31200,1);PRAGMA user_version=4",
+  );
+  old.close();
+  const upgraded = create(dir).db;
+  const row = upgraded.prepare("SELECT * FROM treg_usage").get();
+  assert.equal(row.charged, null);
+  assert.equal(row.micros, 31200);
+  assert(readdirSync(dir).some((f) => f.startsWith("before-receipts-")));
+  upgraded.close();
 });

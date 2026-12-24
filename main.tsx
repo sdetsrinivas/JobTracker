@@ -1,4 +1,12 @@
-import { Discovery, Outreach, Suggestion, type TregStatus } from "./discovery";
+import {
+  Balance,
+  Verified,
+  charge,
+  Discovery,
+  Outreach,
+  Suggestion,
+  type TregStatus,
+} from "./discovery";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -367,6 +375,7 @@ function App() {
                 : "Job applications"}
           </h1>
           <span className="count">{filtered.length}</span>
+          {treg && <Balance status={treg} />}
           <i />
           {treg && (
             <button className="fetch" onClick={() => showSearch(true)}>
@@ -572,9 +581,26 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
-  const candidate = j.drafts?.find(
-    (d) => d.candidate && d.company === data.company,
-  )?.candidate;
+  const scoped = j.drafts?.filter((d) => d.company === data.company) ?? [];
+  const candidates = scoped
+    .flatMap((d) => d.contacts ?? (d.candidate ? [d.candidate] : []))
+    .filter(
+      (p, i, all) =>
+        all.findIndex(
+          (q) =>
+            q.name === p.name ||
+            (q.email && q.email === p.email) ||
+            (q.linkedin && q.linkedin === p.linkedin),
+        ) === i,
+    )
+    .slice(0, 3);
+  const receipt = scoped.find((d) => d.contactCost !== undefined);
+  const verified = candidates.some(
+    (c) =>
+      c.email &&
+      c.email.toLowerCase() === data.email.trim().toLowerCase() &&
+      c.status.toLowerCase() === "verified",
+  );
   const latest = j.drafts?.[0];
   const messages =
     latest?.company === data.company && latest?.title === data.title
@@ -807,7 +833,7 @@ function Editor({
                     {treg.demo
                       ? "Find a fictional contact · free demo"
                       : "Find a possible contact · up to $" +
-                        treg.contact +
+                        (treg.contact * Number(data.contactLimit)).toFixed(5) +
                         " USD"}
                   </span>
                   <small>
@@ -818,6 +844,11 @@ function Editor({
                 </label>
                 {lookup && (
                   <>
+                    {field("contactLimit", "Maximum contacts", ["1", "2", "3"])}
+                    <small className="hint">
+                      One search, up to {data.contactLimit} results. Only
+                      verified work emails receive a checkmark.
+                    </small>
                     {field("domain", "Employer domain (optional)")}
                     {field(
                       "contactRole",
@@ -834,8 +865,20 @@ function Editor({
                 Contact lookup queued with these instructions.
               </small>
             )}
-          {candidate && (
+          {receipt && (
+            <small className="wide intro">
+              Last contact search · {charge(receipt.contactCost ?? null)} ·{" "}
+              {receipt.contacts?.length ?? 0} found
+            </small>
+          )}
+          {candidates.length > 0 && (
+            <small className="wide hint">
+              Choose a primary recipient. All suggestions remain on this ticket.
+            </small>
+          )}
+          {candidates.map((candidate) => (
             <Suggestion
+              key={candidate.name}
               person={candidate}
               accept={() =>
                 D({
@@ -846,9 +889,10 @@ function Editor({
                 })
               }
             />
-          )}
+          ))}
           {field("manager", "Name")}
           {field("email", "Work email", undefined, "email")}
+          {verified && <Verified />}
           {field("linkedin", "LinkedIn URL", undefined, "url")}
           {messages && <Outreach messages={messages} name={data.manager} />}
           <h3>Attachments</h3>
