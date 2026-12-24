@@ -763,10 +763,9 @@ dialog.ticket {
 }
 .ticket-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(
-      0,
-      0.85fr
-    ) minmax(0, 0.65fr);
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.85fr)
+    minmax(0, 0.65fr);
   gap: 12px;
 }
 .ticket label {
@@ -804,4 +803,46 @@ dialog.ticket {
   .ticket .fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.ats {
+  white-space: normal;
+  border-left: 4px solid #168477;
+  background: #f6fbfa;
+}
+.ats-heading,
+.ats-scores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+}
+.ats-heading {
+  justify-content: space-between;
+}
+.ats-scores {
+  margin: 10px 0;
+  color: #375a60;
+}
+.ats-scores b {
+  font-size: 16px;
+  color: #086e61;
+}
+.ats-warning {
+  color: #895113;
+}
+.ats summary {
+  color: #066f65;
+  font-weight: 600;
+}
+.ats-item {
+  padding: 7px 0;
+  border-bottom: 1px solid #dce9e7;
+}
+.ats h4,
+.ats button {
+  margin-top: 12px;
+}
+.ats ul {
+  padding-left: 20px;
 }
