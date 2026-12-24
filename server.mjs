@@ -1,3 +1,4 @@
+import { readReport } from "./ats.mjs";
 import { registerFollowups } from "./followups.mjs";
 import { discovery } from "./treg.mjs";
 import express from "express";
@@ -142,7 +143,7 @@ export function create(
       }));
     const index = new Map(jobs.map((j) => [j.id, j]));
     for (const e of db.prepare("SELECT * FROM events ORDER BY id DESC").all())
-      index.get(e.job).events.push(e);
+      index.get(e.job).events.push(e.kind === "ATS" ? readReport(e, index.get(e.job)) : e);
     for (const f of db
       .prepare("SELECT id,job,name FROM files ORDER BY id DESC")
       .all())
