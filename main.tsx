@@ -14,8 +14,6 @@ import {
   FileText,
   GripVertical,
   Columns3,
-  List,
-  Archive,
   Trash2,
   Plus,
   Search,
@@ -80,7 +78,7 @@ const colors = [
   "#8591a3",
   "#329956",
 ];
-const tabs = ["Board", "List", "Archived", "Trash"];
+const tabs = ["Board", "Trash"];
 const active = stages.slice(0, -2);
 const empty = { ...blank, id: 0, rev: 0, created: 0, events: [], files: [] };
 function age(time: number) {
@@ -313,8 +311,8 @@ function App() {
   }
   const filtered = jobs.filter(
     (j) =>
-      (tab === "Trash" || tab === "Archived"
-        ? j.stage === tab
+      (tab === "Trash"
+        ? ["Trash", "Archived"].includes(j.stage)
         : active.includes(j.stage)) &&
       (market === "All markets" || market === j.market) &&
       (priority === "All priorities" || priority === j.priority) &&
@@ -346,7 +344,7 @@ function App() {
         </div>
         <nav>
           {tabs.map((t, i) => {
-            const Icon = [Columns3, List, Archive, Trash2][i];
+            const Icon = [Columns3, Trash2][i];
             return (
               <button
                 key={t}
@@ -388,13 +386,7 @@ function App() {
       </header>
       <main>
         <div className="heading">
-          <h1>
-            {tab === "Archived"
-              ? "Archived jobs"
-              : tab === "Trash"
-                ? "Trash"
-                : "Job applications"}
-          </h1>
+          <h1>{tab === "Trash" ? "Trash" : "Job applications"}</h1>
           <span className="count">{filtered.length}</span>
           {treg && <Balance status={treg} />}
           <i />
@@ -519,6 +511,11 @@ function App() {
           </div>
         ) : (
           <div className="list">
+            {filtered.some((j) => j.stage === "Archived") && (
+              <p>
+                Previously archived jobs are also available here for recovery.
+              </p>
+            )}
             {filtered.map((j) => (
               <button key={j.id} onClick={() => open(j)}>
                 <strong>{j.company}</strong>
@@ -715,7 +712,12 @@ function Editor({
     );
   }
   return (
-    <dialog ref={ref} onCancel={(e) => (busy ? e.preventDefault() : close())}>
+    <dialog
+      className="ticket"
+      aria-labelledby="ticket-title"
+      ref={ref}
+      onCancel={(e) => (busy ? e.preventDefault() : close())}
+    >
       <form
         inert={busy}
         onSubmit={(e) => {
@@ -724,72 +726,45 @@ function Editor({
         }}
       >
         <div className="bar">
-          <h2>{j.id ? "Job #" + j.id : "Add job"}</h2>
+          <h2 id="ticket-title">
+            {j.id ? "Job #" + j.id + " · " + j.company : "Add job"}
+          </h2>
           <i />
           <button type="button" aria-label="Close" onClick={close}>
             <X />
           </button>
         </div>
         <div className="fields">
-          {treg &&
-            questions.map(({ person, version, index }) => (
-              <EmailDecision
-                key={index}
-                person={person}
-                domain={j.domain}
-                status={treg}
-                disabled={dirty || busy}
-                answer={(decision, domain) =>
-                  answer(version, index, decision, domain)
-                }
-              />
-            ))}
-          {questions.length > 0 && dirty && (
-            <small className="wide hint">
-              Save or discard edits before answering.
-            </small>
-          )}
-          {j.events[0]?.body.startsWith("Hunter ·") && (
-            <small className="wide intro">{j.events[0].body}</small>
-          )}
-          {field("company", "Company *")}
-          {field("title", "Job title *")}
-          {field("stage", "Stage", stages)}
-          {field("priority", "Priority", priorities)}
-          {field("market", "Market", markets)}
-          {field("location", "Location")}
-          {field("mode", "Work mode", modes)}
-          {field("applied", "Application date", undefined, "date")}
-          {field("salary", "Posted salary")}
-          {field("ask", "Target salary")}
-          {field("url", "Job URL", undefined, "url")}
-          {/^https?:\/\//i.test(data.url) && (
-            <a href={data.url} target="_blank" rel="noreferrer">
-              Open job <ExternalLink />
-            </a>
-          )}
-          {data.applyUrl && /^https?:\/\//i.test(data.applyUrl) && (
-            <a href={data.applyUrl} target="_blank" rel="noreferrer">
-              Apply on employer site <ExternalLink />
-            </a>
-          )}
-          {field("description", "Job description")}
+          <div className="wide ticket-summary">
+            {field("company", "Company *")}
+            {field("title", "Job title *")}
+            {field(
+              "stage",
+              "Stage",
+              stages.filter(
+                (stage) => stage !== "Archived" || j.stage === "Archived",
+              ),
+            )}
+            {field("priority", "Priority", priorities)}
+          </div>
           <h3>Résumé & notes</h3>
-          <Drafts drafts={j.drafts ?? []} masters={masters} />
           <label>
             Master résumé
             <select
               value={data.master}
-              onChange={(e) =>
-                D({ ...data, master: e.target.value, pdfLayout: "" })
-              }
+              onChange={(e) => D({ ...data, master: e.target.value })}
             >
               <option value="">Select a master</option>
               {masters
                 .filter((m) => m.market === data.market)
                 .map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <option
+                    key={m.id}
+                    value={m.id}
+                    disabled={!/\.docx$/i.test(m.name)}
+                  >
                     {m.label} · {m.name}
+                    {!/\.docx$/i.test(m.name) && " (reference only)"}
                   </option>
                 ))}
             </select>
@@ -801,47 +776,27 @@ function Editor({
               <option value="Instruction">Tailoring instructions</option>
             </select>
           </label>
-          <textarea
-            className="wide"
-            rows={3}
-            placeholder={
-              kind === "Comment"
-                ? "Write a comment…"
-                : "Describe what to change…"
-            }
-            value={note}
-            onChange={(e) => S(e.target.value)}
-          />
+          <label className="wide note-editor">
+            {kind === "Instruction"
+              ? "What should change in your résumé?"
+              : "Local comment"}
+            <textarea
+              rows={5}
+              placeholder={
+                kind === "Comment"
+                  ? "Write a comment…"
+                  : "Describe what to change…"
+              }
+              value={note}
+              onChange={(e) => S(e.target.value)}
+            />
+          </label>
           {(kind === "Instruction" || j.pending) && (
             <>
-              {/\.pdf$/i.test(
-                masters.find((m) => String(m.id) === data.master)?.name ?? "",
-              ) ? (
-                <label className="wide intro">
-                  <span>
-                    <input
-                      style={{ width: "auto" }}
-                      type="checkbox"
-                      checked={data.pdfLayout === data.master}
-                      onChange={(e) =>
-                        D({
-                          ...data,
-                          pdfLayout: e.target.checked ? data.master : "",
-                        })
-                      }
-                    />{" "}
-                    Use a simple Word layout for this PDF. Upload the original
-                    DOCX to keep its formatting.
-                  </span>
-                </label>
-              ) : (
-                data.master && (
-                  <small className="wide intro">
-                    Word drafts use the master’s formatting. Longer text may
-                    change page breaks.
-                  </small>
-                )
-              )}
+              <small className="wide hint">
+                Tailoring edits a copy of your DOCX and keeps its styles. Text
+                length can affect page breaks.
+              </small>
               <label>
                 Model version
                 <select
@@ -900,6 +855,47 @@ function Editor({
               : "Comments stay local. Choose Tailoring instructions and a master from Résumés to generate a Word draft in Can Do."}
             {j.pending && <strong> Pending instructions · {j.pending}</strong>}
           </small>
+          <Drafts drafts={j.drafts ?? []} masters={masters} />
+          <h3>Job details</h3>
+          {field("market", "Market", markets)}
+          {field("location", "Location")}
+          {field("mode", "Work mode", modes)}
+          {field("applied", "Application date", undefined, "date")}
+          {field("salary", "Posted salary")}
+          {field("ask", "Target salary")}
+          {field("url", "Job URL", undefined, "url")}
+          {/^https?:\/\//i.test(data.url) && (
+            <a href={data.url} target="_blank" rel="noreferrer">
+              Open job <ExternalLink />
+            </a>
+          )}
+          {data.applyUrl && /^https?:\/\//i.test(data.applyUrl) && (
+            <a href={data.applyUrl} target="_blank" rel="noreferrer">
+              Apply on employer site <ExternalLink />
+            </a>
+          )}
+          {field("description", "Job description")}
+          {treg &&
+            questions.map(({ person, version, index }) => (
+              <EmailDecision
+                key={index}
+                person={person}
+                domain={j.domain}
+                status={treg}
+                disabled={dirty || busy}
+                answer={(decision, domain) =>
+                  answer(version, index, decision, domain)
+                }
+              />
+            ))}
+          {questions.length > 0 && dirty && (
+            <small className="wide hint">
+              Save or discard edits before answering.
+            </small>
+          )}
+          {j.events[0]?.body.startsWith("Hunter ·") && (
+            <small className="wide intro">{j.events[0].body}</small>
+          )}
           <h3>Hiring contact</h3>
           {kind === "Instruction" &&
             treg &&

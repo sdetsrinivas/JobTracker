@@ -71,8 +71,8 @@ export function Library({
         </div>
         <div className="fields">
           <section className="wide intro">
-            Use DOCX to keep your formatting. PDF conversion uses a simple Word
-            layout with your approval. Originals stay on this Mac. Only a
+            Tailoring requires the original DOCX to preserve formatting. PDFs
+            are saved for reference only. Originals stay on this Mac. Only a
             tailoring request sends extracted text to Codex.
           </section>
           <label>

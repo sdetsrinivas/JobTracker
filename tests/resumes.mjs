@@ -246,20 +246,38 @@ try {
   const us = page.locator(".card").filter({ hasText: "Lattice Bay" });
   await us.click();
   await page.getByLabel("Stage").selectOption("Can Do");
-  await page.getByLabel("Master résumé").selectOption("2");
+  assert(
+    await page
+      .getByLabel("Master résumé")
+      .locator('option[value="2"]')
+      .isDisabled(),
+  );
   await instruction("Tailor my API skills");
-  await btn("Save & tailor").click();
-  await page
-    .getByRole("alert")
-    .filter({ hasText: "approve the simple PDF" })
-    .waitFor();
+  assert.equal(await page.getByText(/simple Word layout/).count(), 0);
+  // Even clients with an old, saved PDF conversion approval cannot bypass the rule.
+  const response = await page.request.post(
+    new URL("/api/job", page.url()).href,
+    {
+      headers: { "X-JobTracker": "1" },
+      multipart: {
+        payload: JSON.stringify({
+          job: {
+            company: "Example",
+            title: "Test",
+            market: "US",
+            description: "API testing",
+            stage: "Can Do",
+            master: "2",
+            pdfLayout: "2",
+          },
+          kind: "Instruction",
+          note: "Tailor my API skills",
+        }),
+      },
+    },
+  );
+  assert.match(await response.text(), /original DOCX/);
   assert.equal(calls.length, 3);
-  await page
-    .getByRole("checkbox", { name: /Use a simple Word layout/ })
-    .check();
-  await save("Save & tailor");
-  await us.getByText(/Word v1/).waitFor();
-  assert.equal(calls.length, 4);
   console.log(
     "Library, PDF and DOCX import, instruction gate, two drafts, recovery and no replay passed",
   );
