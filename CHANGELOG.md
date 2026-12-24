@@ -1,8 +1,8 @@
-# 0.4.0 preview
+# 0.4.0
 
-Optional Treg searches, selective imports, duplicate checks, local budget tracking, contact suggestions and copyable outreach drafts.
+Optional Treg searches, selective imports, duplicate checks, account balance, charge receipts, local budget tracking, up to three contact suggestions, verified email indicators, individually approved Hunter follow-ups and copyable outreach drafts. Added optional local .env configuration.
 
-# 0.3.0 preview
+# 0.3.0
 
 Market-specific master résumés, instruction-gated Codex generation, versioned Word drafts and estimated requirement coverage.
 
