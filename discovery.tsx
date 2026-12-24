@@ -97,6 +97,9 @@ export function Discovery({
   close: () => void;
   done: (n: number) => void;
 }) {
+  const overBudget =
+    Math.round((status.spent + status.search) * 1e6) >
+    Math.round(status.budget * 1e6);
   const ref = useRef<HTMLDialogElement>(null);
   const [error, err] = useState(""),
     [busy, B] = useState(false),
@@ -136,7 +139,7 @@ export function Discovery({
             "Demo · Fictional jobs and contacts. No Treg requests or charges."
           ) : (
             <>
-              Local budget · ${status.spent.toFixed(5)} of ${status.budget} USD
+              Local budget · ${status.spent.toFixed(6)} of ${status.budget} USD
               <br />
               Confirmed charges plus reservations for requests without a
               receipt.
@@ -257,16 +260,11 @@ export function Discovery({
                 One LinkedIn search · up to 25 jobs. Review results before
                 importing. No contact lookup.
               </small>
-              <button
-                className="primary wide"
-                disabled={busy || status.spent + status.search > status.budget}
-              >
+              <button className="primary wide" disabled={busy || overBudget}>
                 <Search />
                 {busy ? "Searching…" : "Search · $" + status.search + " USD"}
               </button>
-              {status.spent + status.search > status.budget && (
-                <article>Local search budget reached.</article>
-              )}
+              {overBudget && <article>Local search budget reached.</article>}
             </form>
           ) : (
             <>
