@@ -233,3 +233,110 @@ test("optional local Treg settings respect the launch environment and ignore unr
   loadTregConfig(dir, env);
   assert.equal(env.TREG_TOKEN, "launch");
 });
+
+test("follow-ups require a fresh per-person approval, run once in Can Do and leave the resume alone", async (t) => {
+  const requests = [];
+  const { app, db } = create(
+    mkdtempSync(tmpdir() + "/followup-"),
+    false,
+    () => {
+      throw Error("Unexpected tailoring");
+    },
+    [],
+    async (endpoint, params, token, record) => {
+      requests.push({
+        endpoint,
+        params,
+        stage: JSON.parse(db.prepare("SELECT body FROM jobs").get().body).stage,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      record(24500, "receipt");
+      return {
+        data: { email: "pat@example.org", verification: { status: "valid" } },
+      };
+    },
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const job = {
+    company: "Example",
+    title: "Tester",
+    stage: "Review",
+    domain: "example.org",
+  };
+  db.prepare("INSERT INTO jobs(id,body) VALUES(1,?)").run(JSON.stringify(job));
+  db.exec(
+    "INSERT INTO masters(id) VALUES(1);INSERT INTO files(id,job,name) VALUES(1,1,'resume.docx')",
+  );
+  const contacts = ["Pat", "Alex", "Kelly"].map((name) => ({
+    name,
+    domain: "example.org",
+    email: "",
+  }));
+  db.prepare(
+    "INSERT INTO drafts(job,version,file,master,analysis) VALUES(1,1,1,1,?)",
+  ).run(JSON.stringify({ ...job, contacts }));
+  const url = "http://127.0.0.1:" + server.address().port + "/api";
+  const post = (path, data) =>
+    fetch(url + "/treg/" + path, {
+      method: "POST",
+      headers: { "X-JobTracker": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  await post("token", { token: "fixture" });
+  const request = {
+    id: 1,
+    rev: 1,
+    decision: "hunter",
+    maxUsd: 0.0245,
+    version: 1,
+    index: 0,
+  };
+  for (const fields of [
+    { maxUsd: 0 },
+    { index: 4 },
+    { rev: 0 },
+    { version: 2 },
+    { decision: "comment" },
+  ])
+    assert(!(await post("followup", { ...request, ...fields })).ok);
+  assert.equal(requests.length, 0);
+  const pair = await Promise.all([
+    post("followup", request),
+    post("followup", request),
+  ]);
+  assert.equal(pair.filter((r) => r.ok).length, 1);
+  assert.deepEqual(requests, [
+    {
+      endpoint: "hunter.people.email.find",
+      params: { full_name: "Pat", domain: "example.org" },
+      stage: "Can Do",
+    },
+  ]);
+  const state = async () => (await (await fetch(url)).json()).jobs[0];
+  const updated = await state();
+  assert.equal(updated.stage, "Review");
+  assert.equal(updated.drafts.length, 1);
+  assert.equal(updated.drafts[0].contacts[0].email, "pat@example.org");
+  assert.equal(updated.drafts[0].contacts[0].amount, 0.0245);
+  assert(!(await post("followup", { ...request, rev: updated.rev })).ok);
+  assert(
+    (
+      await post("followup", {
+        ...request,
+        index: 1,
+        decision: "dismiss",
+        rev: updated.rev,
+      })
+    ).ok,
+  );
+  assert.equal((await state()).drafts[0].contacts[1].followup, "dismissed");
+  db.exec("INSERT INTO treg_usage(micros) VALUES(975500)");
+  await post("followup", { ...request, index: 2, rev: (await state()).rev });
+  assert.equal((await state()).stage, "Review");
+  assert.equal(requests.length, 1);
+});

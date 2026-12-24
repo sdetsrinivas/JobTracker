@@ -1,3 +1,4 @@
+import { registerFollowups } from "./followups.mjs";
 import { discovery } from "./treg.mjs";
 import express from "express";
 import multer from "multer";
@@ -177,6 +178,7 @@ export function create(
   };
   const treg = discovery({ db, app, backup, demo, transport });
   const resume = tailoring({ app, db, upload, backup, generate, models, treg });
+  registerFollowups({ app, db, treg, backup, busy: resume.busy });
   app.post("/api/job", upload.single("file"), (req, res) => {
     const { id, rev, job, note, kind, lookup } = JSON.parse(req.body.payload);
     const old = id ? db.prepare("SELECT * FROM jobs WHERE id=?").get(id) : null;

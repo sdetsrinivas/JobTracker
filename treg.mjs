@@ -1,7 +1,8 @@
 import { markets, validate } from "./model.mjs";
 const jobs = "anyapi.linkedin.search.jobs.full",
   people = "crawl4ai.people.search";
-const prices = { [jobs]: 31200, [people]: 950 };
+const hunter = "hunter.people.email.find";
+const prices = { [jobs]: 31200, [people]: 950, [hunter]: 24500 };
 const clean = (s, n = 1500) =>
   typeof s === "string" ? s.trim().slice(0, n) : "";
 const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -100,8 +101,11 @@ export async function accountBalance(token) {
 export async function callTreg(endpoint, params, token, record) {
   let r;
   try {
-    r = await fetch("https://treg.to/call/" + endpoint, {
-      method: "POST",
+    const get = endpoint === hunter;
+    const target = new URL("https://treg.to/call/" + endpoint);
+    if (get) target.search = new URLSearchParams(params).toString();
+    r = await fetch(target.href, {
+      method: get ? "GET" : "POST",
       redirect: "error",
       signal: AbortSignal.timeout(65000),
       headers: {
@@ -109,7 +113,7 @@ export async function callTreg(endpoint, params, token, record) {
         "X-Treg-Token": token,
         "X-Treg-Route-Max-Cost": String(prices[endpoint] / 1e6),
       },
-      body: JSON.stringify(params),
+      body: get ? undefined : JSON.stringify(params),
     });
   } catch {
     throw Error(
@@ -135,6 +139,10 @@ export async function callTreg(endpoint, params, token, record) {
   }
 }
 function simulate(endpoint, params) {
+  if (endpoint === hunter)
+    return {
+      data: { email: "casey@example.org", verification: { status: "unknown" } },
+    };
   if (endpoint === jobs)
     return {
       output: {
@@ -216,7 +224,12 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
       )
       .all()
       .map((r) => ({
-        label: r.endpoint === jobs ? "Job search" : "Contact search",
+        label:
+          r.endpoint === jobs
+            ? "Job search"
+            : r.endpoint === hunter
+              ? "Hunter email lookup"
+              : "Contact search",
         time: r.time,
         amount: r.charged === null ? null : r.charged / 1e6,
         reserved: r.micros / 1e6,
@@ -225,6 +238,7 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
     budget: limit / 1e6,
     search: demo ? 0 : prices[jobs] / 1e6,
     contact: demo ? 0 : prices[people] / 1e6,
+    hunter: demo ? 0 : prices[hunter] / 1e6,
   });
   app.post("/api/treg/token", (req, res) => {
     if (demo) throw Error("Demo uses fictional results only.");
@@ -379,6 +393,7 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
       const linkedin = url(row.linkedin);
       const person = {
         name: clean(row.name),
+        domain: site,
         role: clean(row.title),
         linkedin: /^https:\/\/([a-z]+\.)?linkedin\.com\/in\//i.test(linkedin)
           ? linkedin
@@ -405,5 +420,24 @@ export function discovery({ db, app, backup, demo, transport = callTreg }) {
     }
     return { contacts, amount };
   }
-  return { status, contact };
+  async function findEmail(name, domain) {
+    const { response, amount } = await request(hunter, {
+      full_name: name,
+      domain,
+    });
+    const email = clean(response?.data?.email);
+    if (
+      !/^[^\s@]+@[^\s@]+$/.test(email) ||
+      !email.toLowerCase().endsWith("@" + domain)
+    )
+      return { amount, email: "", status: "" };
+    const status = clean(response.data.verification?.status).toLowerCase();
+    return {
+      amount,
+      email,
+      status:
+        status === "valid" || status === "verified" ? "verified" : "unverified",
+    };
+  }
+  return { status, contact, findEmail };
 }

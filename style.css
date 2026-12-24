@@ -713,3 +713,30 @@ a {
     margin-left: 0;
   }
 }
+.badge.action,
+.question {
+  background: #fff5dc;
+  color: #854800;
+}
+.question {
+  padding: 16px;
+  border: 1px solid #f3d79b;
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.question small {
+  color: #775222;
+}
+.question p {
+  margin: 6px 0;
+}
+.question > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.question button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

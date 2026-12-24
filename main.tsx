@@ -1,4 +1,5 @@
 import {
+  EmailDecision,
   Balance,
   Verified,
   charge,
@@ -55,6 +56,21 @@ type Ticket = Job & {
   events: { kind: string; body: string; time: number }[];
   files: { id: number; name: string }[];
 };
+function missingEmails(j: Ticket) {
+  const draft = j.drafts?.find((d) => d.contacts);
+  if (
+    j.stage !== "Review" ||
+    !draft ||
+    draft.company !== j.company ||
+    draft.title !== j.title
+  )
+    return [];
+  return (draft.contacts ?? []).flatMap((person, index) =>
+    person.email || person.followup
+      ? []
+      : [{ person, index, version: draft.version }],
+  );
+}
 const colors = [
   "#4877e9",
   "#9460da",
@@ -167,6 +183,9 @@ function Card({
           </span>
         )
       )}
+      {!!missingEmails(j).length && (
+        <span className="badge action">Action required · Missing email</span>
+      )}
       <span className="foot">
         <span className={"prio p" + p}>
           <Icon />
@@ -220,13 +239,15 @@ function App() {
     [busy, B] = useState(false),
     [notice, N] = useState("");
   const board = useRef<HTMLDivElement>(null);
-  async function load() {
+  async function load(reopen?: number) {
     const r = await fetch("/api");
     const result = await r.json();
     setChoices({ models: result.models, commonEfforts: result.commonEfforts });
     setTreg(result.treg);
     setMasters(result.masters);
-    setJobs(result.jobs.map((j: Ticket) => ({ ...blank, ...j })));
+    const rows = result.jobs.map((j: Ticket) => ({ ...blank, ...j }));
+    setJobs(rows);
+    if (reopen) E(rows.find((j: Ticket) => j.id === reopen) ?? null);
     setDemo(result.demo);
   }
   useEffect(() => {
@@ -528,6 +549,38 @@ function App() {
       )}
       {edit && (
         <Editor
+          key={edit.id + "-" + edit.rev}
+          answer={async (version, index, decision, domain) => {
+            if (busy || !treg) return;
+            B(true);
+            err("");
+            try {
+              const r = await fetch("/api/treg/followup", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-JobTracker": "1",
+                },
+                body: JSON.stringify({
+                  id: edit.id,
+                  rev: edit.rev,
+                  version,
+                  index,
+                  decision,
+                  domain,
+                  maxUsd: treg.hunter,
+                }),
+              });
+              if (!r.ok) throw Error(await r.text());
+              const { message } = await r.json();
+              await load(edit.id);
+              N(message);
+            } catch (e) {
+              err(String(e));
+            } finally {
+              B(false);
+            }
+          }}
           treg={treg}
           choices={choices}
           masters={masters}
@@ -548,6 +601,7 @@ function App() {
   );
 }
 function Editor({
+  answer,
   treg,
   choices,
   masters,
@@ -558,6 +612,12 @@ function Editor({
   error,
 }: {
   treg: TregStatus | null;
+  answer: (
+    version: number,
+    index: number,
+    decision: string,
+    domain: string,
+  ) => void;
   choices: Choices;
   masters: Master[];
   j: Ticket;
@@ -581,6 +641,8 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  const questions = missingEmails(j);
+  const dirty = data !== j || !!file || !!note.trim();
   const scoped = j.drafts?.filter((d) => d.company === data.company) ?? [];
   const candidates = scoped
     .flatMap((d) => d.contacts ?? (d.candidate ? [d.candidate] : []))
@@ -653,8 +715,9 @@ function Editor({
     );
   }
   return (
-    <dialog ref={ref} onCancel={close}>
+    <dialog ref={ref} onCancel={(e) => (busy ? e.preventDefault() : close())}>
       <form
+        inert={busy}
         onSubmit={(e) => {
           e.preventDefault();
           save(data, note, kind, file, lookup);
@@ -668,6 +731,27 @@ function Editor({
           </button>
         </div>
         <div className="fields">
+          {treg &&
+            questions.map(({ person, version, index }) => (
+              <EmailDecision
+                key={index}
+                person={person}
+                domain={j.domain}
+                status={treg}
+                disabled={dirty || busy}
+                answer={(decision, domain) =>
+                  answer(version, index, decision, domain)
+                }
+              />
+            ))}
+          {questions.length > 0 && dirty && (
+            <small className="wide hint">
+              Save or discard edits before answering.
+            </small>
+          )}
+          {j.events[0]?.body.startsWith("Hunter ·") && (
+            <small className="wide intro">{j.events[0].body}</small>
+          )}
           {field("company", "Company *")}
           {field("title", "Job title *")}
           {field("stage", "Stage", stages)}
@@ -952,9 +1036,11 @@ function Editor({
             Cancel
           </button>
           <button className="primary" disabled={busy}>
-            {kind === "Instruction" && note.trim() && data.stage === "Can Do"
-              ? "Save & tailor"
-              : "Save job"}
+            {busy
+              ? "Working…"
+              : kind === "Instruction" && note.trim() && data.stage === "Can Do"
+                ? "Save & tailor"
+                : "Save job"}
           </button>
         </div>
       </form>

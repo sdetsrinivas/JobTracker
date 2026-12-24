@@ -22,10 +22,14 @@ export type TregStatus = {
   budget: number;
   search: number;
   contact: number;
+  hunter: number;
 };
 export type Contact = {
   name: string;
   role: string;
+  domain?: string;
+  followup?: string;
+  amount?: number | null;
   email: string;
   status: string;
   linkedin: string;
@@ -399,6 +403,16 @@ export function Suggestion({
           )}
         </p>
       )}
+      {person.followup && (
+        <small>
+          {person.followup === "dismissed"
+            ? "Existing details kept"
+            : "Hunter · " +
+              (person.email ? "Email found" : "No matching email") +
+              " · " +
+              charge(person.amount ?? null)}
+        </small>
+      )}
       {person.linkedin && (
         <a href={person.linkedin} target="_blank" rel="noreferrer">
           LinkedIn <ExternalLink />
@@ -412,6 +426,76 @@ export function Suggestion({
       <button type="button" onClick={accept}>
         Use for outreach
       </button>
+    </article>
+  );
+}
+
+export function EmailDecision({
+  person,
+  domain,
+  status,
+  disabled,
+  answer,
+}: {
+  person: Contact;
+  domain: string;
+  status: TregStatus;
+  disabled: boolean;
+  answer: (decision: string, domain: string) => void;
+}) {
+  const [input, setInput] = useState("");
+  const site = person.domain || domain || input.trim();
+  const limit =
+    Math.round((status.spent + status.hunter) * 1e6) >
+    Math.round(status.budget * 1e6);
+  return (
+    <article className="question">
+      <strong>No work email for {person.name}. Try Hunter?</strong>
+      <p>
+        {status.demo
+          ? "Free demo · fictional lookup."
+          : "One lookup via Treg · up to $" +
+            status.hunter +
+            " USD. A miss is free."}
+      </p>
+      {person.domain || domain ? (
+        <p>Employer domain · {site}</p>
+      ) : (
+        <label>
+          Employer domain
+          <input
+            value={input}
+            placeholder="example.org"
+            onChange={(e) => setInput(e.target.value)}
+          />
+        </label>
+      )}
+      <small>
+        Approval moves this ticket to Can Do for one name and domain lookup,
+        then back to Review. Your Word draft stays unchanged.
+      </small>
+      {!status.connected ? (
+        <p>Connect via Fetch from Treg first.</p>
+      ) : (
+        limit && <p>Local budget reached.</p>
+      )}
+      <div>
+        <button
+          type="button"
+          className="primary"
+          disabled={disabled || !site || limit || !status.connected}
+          onClick={() => answer("hunter", site)}
+        >
+          Approve Hunter · ${status.hunter}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => answer("dismiss", site)}
+        >
+          Keep existing details
+        </button>
+      </div>
     </article>
   );
 }

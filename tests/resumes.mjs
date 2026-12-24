@@ -134,6 +134,21 @@ try {
   assert.match(calls[0].master, /Playwright/);
   await card.click();
   assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  await page
+    .getByText("No work email for Casey Example. Try Hunter?")
+    .waitFor();
+  await btn("Cancel").click();
+  await page.reload();
+  await card.getByText(/Action required/).waitFor();
+  await card.click();
+  await btn("Approve Hunter · $0").click();
+  await page
+    .getByText(/casey@example.org/)
+    .first()
+    .waitFor();
+  assert.equal(await card.getByText(/Action required/).count(), 0);
+  assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  assert.equal(calls.length, 1);
   const suggestions = btn("Use for outreach");
   assert.equal(await suggestions.count(), 3);
   await page.getByText(/Last contact search.*3 found/).waitFor();

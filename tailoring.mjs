@@ -153,6 +153,14 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
           const receipt = await treg.contact(data);
           contacts = receipt.contacts;
           contactCost = receipt.amount;
+          for (const person of contacts)
+            if (!person.email)
+              log(
+                "Follow-up",
+                "No work email for " +
+                  person.name +
+                  ". Try Hunter or keep the current details?",
+              );
           log(
             "Contact search · " +
               contacts.length +
