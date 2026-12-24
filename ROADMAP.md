@@ -1,6 +1,6 @@
 # JobTracker handoff
 
-Milestones 1–3, ticket fixes (#5) and the setup guide (#6) are merged. Milestone 4 is in progress. The previous final milestone moves to 5.
+Milestones 1–3, ticket fixes (#5) and the setup guide (#6) are merged. Milestone 4 is implemented on stacked branches awaiting review. Merge only after approval, in order from 4A through 4D. The previous final milestone moves to 5.
 
 | Milestone | Accepted scope | Pull requests |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Storage, build and Playwright workflows passed for Milestone 3. Codex was tested
 2. Compare the core text library with human-labeled fictional Canada and US QA fixtures before adopting it. Check required vs preferred skills, synonyms, negation, tools mentioned only in skill lists and irrelevant role text. Record false positives and missed requirements. The two fictional SDET cases distinguish Java from JavaScript and required from preferred skills. Both over-credit negated Docker, credit skills-only Selenium, miss k6 and partially match REST Assured to REST APIs. Use as a keyword aid only. No claim of Canadian localization.
 3. 4B scores generated Word drafts in a bounded local worker and stores ATS activity with each version. Use only local text extracted from a selected saved document and the ticket description. Bound processing time and input size. No new AI, MCP, URL fetching, paid calls, automatic edits or stage changes. Label text-only limitations and skipped checks.
 4. 4C displays local ATS activity and opens a blank instruction editor on request. In Review, show readiness, job match and existing Codex coverage separately. Include evidence, warnings, version comparisons and an optional final PDF check. Preserve existing scores. Mark stale results when the description or document changes.
-5. Verify offline behavior, safe failure, unchanged DOCX formatting and existing instruction gates. Use temporary databases, backup before migrations, then follow the PR review workflow.
+5. 4D adds posting-scoped comparisons, local PDF checks and board indicators. Activity stores reports without a schema migration. Verify offline behavior, safe failure, unchanged DOCX formatting and existing instruction gates. Use temporary databases, backup before migrations, then follow the PR review workflow.
 
 ## Milestone 5 — Final module (on hold)
 

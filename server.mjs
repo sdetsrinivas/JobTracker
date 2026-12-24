@@ -1,4 +1,4 @@
-import { readReport } from "./ats.mjs";
+import { readReport, registerPdfCheck } from "./ats.mjs";
 import { registerFollowups } from "./followups.mjs";
 import { discovery } from "./treg.mjs";
 import express from "express";
@@ -179,6 +179,7 @@ export function create(
   };
   const treg = discovery({ db, app, backup, demo, transport });
   const resume = tailoring({ app, db, upload, backup, generate, models, treg });
+  registerPdfCheck({app,db,backup,busy:resume.busy});
   registerFollowups({ app, db, treg, backup, busy: resume.busy });
   app.post("/api/job", upload.single("file"), (req, res) => {
     const { id, rev, job, note, kind, lookup } = JSON.parse(req.body.payload);

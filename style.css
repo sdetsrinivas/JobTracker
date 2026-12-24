@@ -846,3 +846,30 @@ dialog.ticket {
 .ats ul {
   padding-left: 20px;
 }
+.ats table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+.ats th,
+.ats td {
+  padding: 6px 3px;
+  text-align: right;
+  border-bottom: 1px solid #dce9e7;
+}
+.ats th:first-child,
+.ats td:first-child {
+  text-align: left;
+  width: 40%;
+}
+.attachment {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.attachment a {
+  min-width: 0;
+}

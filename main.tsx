@@ -131,6 +131,9 @@ function Card({
   const drag = useCardDrag(drop, open);
   const p = priorities.indexOf(j.priority),
     Icon = [ArrowUp, Minus, ArrowDown][p];
+  const currentReport = j.events.find(
+    (e) => e.report?.version === j.drafts?.[0]?.version && e.report?.version,
+  )?.report;
   const n = j.events.filter((e) => e.kind !== "Activity").length;
   const color = [
     "#6653c6",
@@ -177,8 +180,12 @@ function Card({
         j.drafts?.[0] && (
           <span className="badge">
             Word v{j.drafts[0].version}{" "}
-            {j.drafts[0].score != null &&
-              " · Codex coverage " + j.drafts[0].score + "%"}
+            {currentReport?.stale
+              ? " · Posting changed"
+              : currentReport?.analysis?.match != null
+                ? " · Match " + currentReport.analysis.match + "/100"
+                : j.drafts[0].score != null &&
+                  " · Codex coverage " + j.drafts[0].score + "%"}
           </span>
         )
       )}
@@ -548,6 +555,27 @@ function App() {
       {edit && (
         <Editor
           key={edit.id + "-" + edit.rev}
+          checkPdf={async (file) => {
+            if (busy) return;
+            B(true);
+            err("");
+            try {
+              const r = await fetch("/api/ats/pdf", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-JobTracker": "1",
+                },
+                body: JSON.stringify({ id: edit.id, rev: edit.rev, file }),
+              });
+              if (!r.ok) throw Error(await r.text());
+              await load(edit.id);
+            } catch (e) {
+              err(String(e));
+            } finally {
+              B(false);
+            }
+          }}
           answer={async (version, index, decision, domain) => {
             if (busy || !treg) return;
             B(true);
@@ -599,6 +627,7 @@ function App() {
   );
 }
 function Editor({
+  checkPdf,
   answer,
   treg,
   choices,
@@ -610,6 +639,7 @@ function Editor({
   error,
 }: {
   treg: TregStatus | null;
+  checkPdf: (file: number) => void;
   answer: (
     version: number,
     index: number,
@@ -802,6 +832,7 @@ function Editor({
           </label>
           {latestReport && (
             <AtsReport
+              history={j.events}
               report={{
                 ...latestReport,
                 stale: latestReport.stale || changedPosting,
@@ -1005,10 +1036,26 @@ function Editor({
           {j.files
             .filter((f) => !j.drafts?.some((d) => d.file === f.id))
             .map((f) => (
-              <a key={f.id} className="wide" href={"/api/file/" + f.id}>
-                <Download />
-                {f.name}
-              </a>
+              <div className="wide attachment" key={f.id}>
+                <a href={"/api/file/" + f.id}>
+                  <Download />
+                  {f.name}
+                </a>
+                {/\.pdf$/i.test(f.name) && (
+                  <button
+                    type="button"
+                    disabled={busy || dirty}
+                    title={
+                      dirty
+                        ? "Save your changes before checking"
+                        : "Score the saved PDF locally"
+                    }
+                    onClick={() => checkPdf(f.id)}
+                  >
+                    Check final PDF
+                  </button>
+                )}
+              </div>
             ))}
           <label className="wide">
             Final résumé or attachment · up to 15 MB
@@ -1021,7 +1068,13 @@ function Editor({
           <h3>Activity</h3>
           {j.events.map((e, i) =>
             e.report ? (
-              <AtsReport key={i} report={e.report} />
+              <AtsReport
+                key={i}
+                report={{
+                  ...e.report,
+                  stale: e.report.stale || changedPosting,
+                }}
+              />
             ) : (
               <article key={i}>
                 <small>

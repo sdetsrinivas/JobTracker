@@ -59,6 +59,16 @@ The US$1 setting is a cumulative local spending limit across restarts. Your Treg
 
 Tailoring sends the job details, résumé text, instructions and relevant previous draft to OpenAI. If you opt into contact research, Treg receives employer and role details. Extra email searches require separate approval. You send outreach yourself.
 
+## Review local ATS feedback
+
+Every new Word draft gets an expandable ATS comment in **Activity**. The latest report also appears below the note box. **Readiness** checks extracted text, **Job match** compares it to the posting and **Codex coverage** shows the separate assessment made during tailoring. Layout is unchecked. Negated experience can count as a keyword match and specialist terms may be missed.
+
+1. Open **View ATS findings** to check evidence and suggestions. Use **Compare versions** to see the master and scored files for the same posting, engine and policy.
+2. Choose **Write instructions from findings** and type your own changes. JobTracker never sends the report automatically. Save in **Review** and move to **Can Do** for another draft.
+3. To check your final PDF, attach it, save and reopen the ticket. Click **Check final PDF** beside the saved attachment. This keeps the current stage and uses no Codex or Treg calls.
+
+Scoring uses the local [ATS Engine core](https://github.com/VeriWorkly/ats-engine/tree/af7bdf9c624286293383f663672e290cc19061c2) with its [MIT license and notices](https://github.com/VeriWorkly/ats-engine/blob/af7bdf9c624286293383f663672e290cc19061c2/NOTICE). Only the first 20,000 characters of the posting are analyzed. Earlier drafts stay downloadable if scoring fails. Run `npm ci` after updating an existing installation and restart the server.
+
 ## Where your work is saved
 
 **Save job** writes changes to the local database. Save before closing the editor. The backup button is optional and cannot capture unsaved text.

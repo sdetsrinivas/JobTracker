@@ -77,7 +77,8 @@ try {
   await upload("Canada QA", "Canada", "example.docx", original);
   const fixture = await browser.newPage();
   await fixture.setContent("<p>Example CV with TypeScript</p>");
-  await upload("US QA", "US", "example.pdf", await fixture.pdf());
+  const finalPdf = await fixture.pdf();
+  await upload("US QA", "US", "example.pdf", finalPdf);
   await fixture.close();
   const download = async (link) =>
     (
@@ -234,9 +235,38 @@ try {
   assert.equal(await suggestions.count(), 3);
   await panel.getByText("ATS Engine · Word draft v2").waitFor();
   assert.equal(await page.locator(".ats").count(), 3);
+  await panel.getByText(/Compare versions/).click();
+  await panel.getByText("Word v1", { exact: true }).waitFor();
+  await page.screenshot({ path: "/tmp/jobtracker-ats-review.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(
+    await page
+      .locator(".ticket .fields")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "submitted.pdf",
+      mimeType: "application/pdf",
+      buffer: finalPdf,
+    });
+  await save();
+  await card.click();
+  await page.getByLabel("Job description").fill("Updated role");
+  assert.equal(await page.getByText(/Job details changed/).count(), 3);
+  assert(await btn("Check final PDF").isDisabled());
+  await btn("Cancel").click();
+  await card.click();
+  await btn("Check final PDF").click();
+  await panel.getByText("ATS Engine · submitted.pdf").waitFor();
+  await panel.getByText(/Compare versions.*Word v2/).click();
+  assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  assert.equal(calls.length, 2);
   await btn("Cancel").click();
   await drag("Can Do");
   assert.equal(calls.length, 2);
