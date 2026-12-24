@@ -1,6 +1,6 @@
 # JobTracker handoff
 
-Milestones 1–3 are accepted. Milestone 4 is on hold. The separate bug-fix branch is awaiting review for a centered ticket editor, simpler navigation and DOCX-only tailoring. Wait for approval before merging.
+Milestones 1–3, ticket fixes (#5) and the setup guide (#6) are merged. Milestone 4 is in progress. The previous final milestone moves to 5.
 
 | Milestone | Accepted scope | Pull requests |
 | --- | --- | --- |
@@ -18,4 +18,14 @@ Milestones 1–3 are accepted. Milestone 4 is on hold. The separate bug-fix bran
 
 Storage, build and Playwright workflows passed for Milestone 3. Codex was tested with fictional content. The application's live Treg billing, balance and Hunter responses still need real-account verification. Do not spend credits to test without approval.
 
-Milestone 4 candidates include application analytics, interview tracking, backup and recovery controls, onboarding and release documentation. The project license remains undecided.
+## Milestone 4 — Local résumé checks
+
+1. Review [ATS Engine 0.22.0](https://github.com/VeriWorkly/ats-engine/tree/af7bdf9c624286293383f663672e290cc19061c2) as a candidate. 4A installed the core library with scripts disabled and Zod pinned to 4.6.6. Its upstream lockfile uses Zod 4.6.5. Require a patched resolution (at least 4.6.6 for [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)), verify the final dependency tree and retain license notices.
+2. Compare the core text library with human-labeled fictional Canada and US QA fixtures before adopting it. Check required vs preferred skills, synonyms, negation, tools mentioned only in skill lists and irrelevant role text. Record false positives and missed requirements. The two fictional SDET cases distinguish Java from JavaScript and required from preferred skills. Both over-credit negated Docker, credit skills-only Selenium, miss k6 and partially match REST Assured to REST APIs. Use as a keyword aid only. No claim of Canadian localization.
+3. Use only local text extracted from a selected saved document and the ticket description. Bound processing time and input size. No new AI, MCP, URL fetching, paid calls, automatic edits or stage changes. Label text-only limitations and skipped checks.
+4. In Review, show readiness, job match and existing Codex coverage separately. Include evidence, warnings, version comparisons and an optional final PDF check. Preserve existing scores. Mark stale results when the description or document changes.
+5. Verify offline behavior, safe failure, unchanged DOCX formatting and existing instruction gates. Use temporary databases, backup before migrations, then follow the PR review workflow.
+
+## Milestone 5 — Final module (on hold)
+
+Candidates include application analytics, interview tracking, backup and recovery controls, onboarding and release documentation. The project license remains undecided.

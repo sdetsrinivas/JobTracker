@@ -1,5 +1,7 @@
 # Unreleased
 
+4A evaluates local ATS Engine 0.22.0 against fictional Canadian and US QA examples.
+
 Centered the ticket editor and brought instructions to the top. Removed List and Archived navigation. Existing archived records remain recoverable through Trash. Tailoring now requires a DOCX master to preserve styling.
 
 # 0.4.0
