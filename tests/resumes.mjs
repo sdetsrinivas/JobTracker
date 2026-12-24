@@ -147,6 +147,21 @@ try {
     await extract({ buffer: file, originalname: "test.docx" }),
     /Built Playwright/,
   );
+  await instruction("Check employer change");
+  const lookup = page.getByLabel(/Find a fictional contact/);
+  await lookup.check();
+  await page.getByLabel("Employer domain (optional)").fill("example.org");
+  await page.getByLabel("Company *").fill("New Example");
+  assert.equal(await lookup.isChecked(), false);
+  assert.equal(await btn("Fill contact fields").count(), 0);
+  assert.equal(await page.getByText(/Outreach drafts/).count(), 0);
+  await lookup.check();
+  assert.equal(
+    await page.getByLabel("Employer domain (optional)").inputValue(),
+    "",
+  );
+  await btn("Cancel").click();
+  await card.click();
   await instruction("Shorten the summary");
   assert.equal(await model.inputValue(), "gpt-6.2-sol");
   await model.selectOption("gpt-6.3-astra");

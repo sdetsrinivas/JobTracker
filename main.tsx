@@ -572,8 +572,14 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
-  const candidate = j.drafts?.find((d) => d.candidate)?.candidate;
-  const messages = j.drafts?.[0]?.outreach;
+  const candidate = j.drafts?.find(
+    (d) => d.candidate && d.company === data.company,
+  )?.candidate;
+  const latest = j.drafts?.[0];
+  const messages =
+    latest?.company === data.company && latest?.title === data.title
+      ? latest.outreach
+      : undefined;
   const levels =
     choices.models.find((m) => m.id === data.model)?.levels ??
     choices.commonEfforts;
@@ -589,12 +595,15 @@ function Editor({
         e: React.ChangeEvent<
           HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >,
-      ) =>
+      ) => {
+        if (key === "company") setLookup(false);
         D({
           ...data,
           [key]: e.target.value,
+          ...(key === "company" ? { domain: "", contactRole: "" } : {}),
           ...(key === "market" ? { master: "" } : {}),
-        }),
+        });
+      },
     };
     return (
       <label className={key === "description" || key === "url" ? "wide" : ""}>
@@ -818,11 +827,13 @@ function Editor({
                 )}
               </>
             )}
-          {j.pendingLookup && (
-            <small className="wide hint">
-              Contact lookup queued with these instructions.
-            </small>
-          )}
+          {j.pendingLookup &&
+            j.company === data.company &&
+            j.title === data.title && (
+              <small className="wide hint">
+                Contact lookup queued with these instructions.
+              </small>
+            )}
           {candidate && (
             <Suggestion
               person={candidate}

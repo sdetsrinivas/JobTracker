@@ -189,6 +189,8 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
             missing,
             score,
             ...options,
+            company,
+            title,
             candidate,
             outreach: result.outreach,
           }),

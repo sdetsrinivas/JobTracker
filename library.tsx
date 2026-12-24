@@ -9,6 +9,8 @@ export type Master = {
 };
 export type Draft = {
   version: number;
+  company?: string;
+  title?: string;
   candidate?: Contact;
   outreach?: Messages;
   model?: string;
