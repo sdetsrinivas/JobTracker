@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { create } from "../server.mjs";
+import { word } from "../resume.mjs";
+const row = {
+  company: { name: "Maple Example" },
+  title: "Tester",
+  location: "Toronto",
+  salary: { text: "110k CAD" },
+  workplaceType: "remote",
+  descriptionText: "Build automated tests",
+  url: "https://www.linkedin.com/jobs/view/123/?trackingId=abc",
+  applyUrl: "https://example.org/apply",
+};
+test("search preview, duplicate import, opt-in, privacy, spend and upgrade", async (t) => {
+  const dir = mkdtempSync(tmpdir() + "/treg-test-");
+  const old = create(dir).db;
+  old.exec("DROP TABLE treg_usage;PRAGMA user_version=3");
+  old.close();
+  const calls = [];
+  const { app, db } = create(
+    dir,
+    false,
+    async () => ({
+      edits: [],
+      matched: [],
+      missing: [],
+      outreach: { linkedin: "Hi [Name], hello", subject: "QA", email: "Hello" },
+    }),
+    [],
+    async (id, params, token) => {
+      assert.equal(token, "test-token");
+      calls.push({ id, params });
+      if (id.startsWith("anyapi"))
+        return {
+          output: {
+            data: {
+              items: [
+                row,
+                { ...row, url: "https://www.linkedin.com/jobs/view/123/" },
+                {},
+              ],
+            },
+          },
+        };
+      return {
+        data: [
+          {
+            company: { domain: "example.org", name: "Maple Example" },
+            name: "Casey Example",
+            title: "Recruiter",
+            email: { value: "casey@personal.example" },
+            linkedin: "https://www.linkedin.com/in/example",
+          },
+        ],
+      };
+    },
+  );
+  assert(readdirSync(dir).some((f) => f.startsWith("before-treg-")));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+  const url = "http://127.0.0.1:" + server.address().port + "/api";
+  const state = async () => (await fetch(url)).json();
+  const post = (path, body) =>
+    fetch(url + "/" + path, {
+      method: "POST",
+      headers: {
+        "X-JobTracker": "1",
+        ...(body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+      },
+      body: body instanceof FormData ? body : JSON.stringify(body),
+    });
+  const query = {
+    query: "QA",
+    market: "Canada",
+    city: "Toronto",
+    postedLimit: "week",
+    workplaceType: "remote",
+  };
+  await post("treg/token", { token: "test-token" });
+  assert(!JSON.stringify(await state()).includes("test-token"));
+  const batch = await (await post("treg/search", query)).json();
+  assert.equal(batch.results.length, 2);
+  assert(batch.results[1].duplicate);
+  assert.equal(calls[0].params.location, "Toronto, Canada");
+  assert.equal((await state()).jobs.length, 0);
+  for (const count of [1, 0])
+    assert.equal(
+      (
+        await (
+          await post("treg/import", { id: batch.id, selected: [0, 1] })
+        ).json()
+      ).count,
+      count,
+    );
+  const job = async () => (await state()).jobs[0];
+  const save = async (stage, note, kind, lookup = true) => {
+    const j = await job();
+    const f = new FormData();
+    f.set(
+      "payload",
+      JSON.stringify({
+        id: j.id,
+        rev: j.rev,
+        job: { ...j, stage, domain: "example.org", master: "1" },
+        kind,
+        note,
+        lookup,
+      }),
+    );
+    const res = await post("job", f);
+    assert.equal(res.status, 200, await res.text());
+    for (let i = 0; i < 100 && (await job()).running; i++)
+      await new Promise((r) => setTimeout(r, 15));
+  };
+  const m = new FormData();
+  m.set("market", "Canada");
+  m.set("label", "QA");
+  m.set(
+    "file",
+    new Blob([
+      await word({
+        name: "Taylor Example",
+        contact: "Canada",
+        sections: [{ heading: "Skills", lines: ["Testing"] }],
+      }),
+    ]),
+    "master.docx",
+  );
+  assert.equal((await post("master", m)).status, 200);
+  await save("Can Do", "Find a recruiter", "Comment");
+  assert.equal(calls.length, 1);
+  await save("Review", "Focus on API tests", "Instruction");
+  assert.equal(calls.length, 1);
+  await save("Can Do", "", "", false);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].params, {
+    where: {
+      company: { domain: "example.org" },
+      person: { title: "Technical Recruiter" },
+    },
+    limit: 1,
+  });
+  const draft = (await job()).drafts[0];
+  assert.equal(draft.candidate.name, "Casey Example");
+  assert.equal(draft.candidate.email, "");
+  assert.equal(draft.outreach.subject, "QA");
+  assert.equal((await state()).treg.spent, 0.03215);
+  await save("Can Do", "", "", false);
+  assert.equal(calls.length, 2);
+  db.exec("INSERT INTO treg_usage(micros) VALUES(967850)");
+  assert.equal((await post("treg/search", query)).status, 400);
+  assert.equal(calls.length, 2);
+  await save("Can Do", "Shorten draft", "Instruction");
+  assert.equal((await job()).stage, "Review");
+  assert.equal(calls.length, 2);
+});

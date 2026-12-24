@@ -1,3 +1,4 @@
+import { Discovery, Outreach, Suggestion, type TregStatus } from "./discovery";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -42,6 +43,7 @@ type Ticket = Job & {
   drafts?: Draft[];
   running?: boolean;
   pending?: string;
+  pendingLookup?: boolean;
   events: { kind: string; body: string; time: number }[];
   files: { id: number; name: string }[];
 };
@@ -196,6 +198,8 @@ function App() {
       commonEfforts: [],
     }),
     [masters, setMasters] = useState<Master[]>([]),
+    [treg, setTreg] = useState<TregStatus | null>(null),
+    [searching, showSearch] = useState(false),
     [library, L] = useState(false),
     [demo, setDemo] = useState(false),
     [tab, T] = useState("Board"),
@@ -212,6 +216,7 @@ function App() {
     const r = await fetch("/api");
     const result = await r.json();
     setChoices({ models: result.models, commonEfforts: result.commonEfforts });
+    setTreg(result.treg);
     setMasters(result.masters);
     setJobs(result.jobs.map((j: Ticket) => ({ ...blank, ...j })));
     setDemo(result.demo);
@@ -241,7 +246,13 @@ function App() {
     err("");
     E(j);
   }
-  async function save(job: Ticket, note = "", kind = "", file?: File) {
+  async function save(
+    job: Ticket,
+    note = "",
+    kind = "",
+    file?: File,
+    lookup = false,
+  ) {
     if (busy) return;
     B(true);
     err("");
@@ -256,6 +267,7 @@ function App() {
         rev: job.rev,
         note,
         kind,
+        lookup,
       }),
     );
     if (file) form.set("file", file);
@@ -356,6 +368,12 @@ function App() {
           </h1>
           <span className="count">{filtered.length}</span>
           <i />
+          {treg && (
+            <button className="fetch" onClick={() => showSearch(true)}>
+              <Search />
+              Fetch from Treg
+            </button>
+          )}
           <button className="primary" onClick={() => open(empty)}>
             <Plus />
             Add job
@@ -484,11 +502,24 @@ function App() {
           </div>
         )}
       </main>
+      {searching && treg && (
+        <Discovery
+          status={treg}
+          refresh={load}
+          close={() => showSearch(false)}
+          done={(n) => {
+            showSearch(false);
+            changeTab("Board");
+            N("Imported " + n + " to New");
+          }}
+        />
+      )}
       {library && (
         <Library masters={masters} close={() => L(false)} refresh={load} />
       )}
       {edit && (
         <Editor
+          treg={treg}
           choices={choices}
           masters={masters}
           j={edit}
@@ -508,6 +539,7 @@ function App() {
   );
 }
 function Editor({
+  treg,
   choices,
   masters,
   j,
@@ -516,15 +548,23 @@ function Editor({
   busy,
   error,
 }: {
+  treg: TregStatus | null;
   choices: Choices;
   masters: Master[];
   j: Ticket;
   close: () => void;
-  save: (job: Ticket, note?: string, kind?: string, file?: File) => void;
+  save: (
+    job: Ticket,
+    note?: string,
+    kind?: string,
+    file?: File,
+    lookup?: boolean,
+  ) => void;
   busy: boolean;
   error: string;
 }) {
   const [data, D] = useState(j),
+    [lookup, setLookup] = useState(false),
     [note, S] = useState(""),
     [kind, K] = useState("Comment"),
     [file, F] = useState<File>();
@@ -532,6 +572,8 @@ function Editor({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
+  const candidate = j.drafts?.find((d) => d.candidate)?.candidate;
+  const messages = j.drafts?.[0]?.outreach;
   const levels =
     choices.models.find((m) => m.id === data.model)?.levels ??
     choices.commonEfforts;
@@ -580,7 +622,7 @@ function Editor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save(data, note, kind, file);
+          save(data, note, kind, file, lookup);
         }}
       >
         <div className="bar">
@@ -605,6 +647,11 @@ function Editor({
           {/^https?:\/\//i.test(data.url) && (
             <a href={data.url} target="_blank" rel="noreferrer">
               Open job <ExternalLink />
+            </a>
+          )}
+          {data.applyUrl && /^https?:\/\//i.test(data.applyUrl) && (
+            <a href={data.applyUrl} target="_blank" rel="noreferrer">
+              Apply on employer site <ExternalLink />
             </a>
           )}
           {field("description", "Job description")}
@@ -735,9 +782,64 @@ function Editor({
             {j.pending && <strong> Pending instructions · {j.pending}</strong>}
           </small>
           <h3>Hiring contact</h3>
+          {kind === "Instruction" &&
+            treg &&
+            ["New", "Review", "Can Do"].includes(data.stage) && (
+              <>
+                <label className="wide intro">
+                  <span>
+                    <input
+                      style={{ width: "auto" }}
+                      type="checkbox"
+                      disabled={!treg.connected}
+                      checked={lookup}
+                      onChange={(e) => setLookup(e.target.checked)}
+                    />{" "}
+                    {treg.demo
+                      ? "Find a fictional contact · free demo"
+                      : "Find a possible contact · up to $" +
+                        treg.contact +
+                        " USD"}
+                  </span>
+                  <small>
+                    {treg.connected
+                      ? "One lookup after successful tailoring in Can Do. Only the employer name or domain and target role go to Treg."
+                      : "Connect via Fetch from Treg first."}
+                  </small>
+                </label>
+                {lookup && (
+                  <>
+                    {field("domain", "Employer domain (optional)")}
+                    {field(
+                      "contactRole",
+                      "Target role (default Technical Recruiter)",
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          {j.pendingLookup && (
+            <small className="wide hint">
+              Contact lookup queued with these instructions.
+            </small>
+          )}
+          {candidate && (
+            <Suggestion
+              person={candidate}
+              accept={() =>
+                D({
+                  ...data,
+                  manager: candidate.name,
+                  email: candidate.email,
+                  linkedin: candidate.linkedin,
+                })
+              }
+            />
+          )}
           {field("manager", "Name")}
           {field("email", "Work email", undefined, "email")}
           {field("linkedin", "LinkedIn URL", undefined, "url")}
+          {messages && <Outreach messages={messages} name={data.manager} />}
           <h3>Attachments</h3>
           {j.files
             .filter((f) => !j.drafts?.some((d) => d.file === f.id))

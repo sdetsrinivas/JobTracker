@@ -38,6 +38,11 @@ const { app, db } = create(
           after: [],
         },
       ],
+      outreach: {
+        linkedin: "Hi [Name], I build API tests.",
+        subject: "QA Engineer",
+        email: "Hi [Name], I am interested in Orbit.",
+      },
       matched: draft.matched,
       missing: draft.missing,
     };
@@ -120,6 +125,7 @@ try {
   await model.selectOption("gpt-6.2-sol");
   assert.equal(await effort.inputValue(), "");
   await effort.selectOption("medium");
+  await page.getByLabel(/Find a fictional contact/).check();
   await save("Save & tailor");
   await card.getByText(/Word v1/).waitFor();
   assert.equal(calls.length, 1);
@@ -127,6 +133,13 @@ try {
   assert.match(calls[0].master, /Playwright/);
   await card.click();
   assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  await btn("Fill contact fields").click();
+  assert.equal(
+    await page.getByLabel("Work email").inputValue(),
+    "robin@example.org",
+  );
+  await page.getByText(/Outreach drafts/).click();
+  await page.getByText("Hi Robin, I build API tests.").waitFor();
   const file = await download(
     page.getByRole("link", { name: /Word draft v1/ }),
   );

@@ -1,3 +1,7 @@
+# 0.4.0 preview
+
+Optional Treg searches, selective imports, duplicate checks, local budget tracking, contact suggestions and copyable outreach drafts.
+
 # 0.3.0 preview
 
 Market-specific master résumés, instruction-gated Codex generation, versioned Word drafts and estimated requirement coverage.

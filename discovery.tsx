@@ -1,0 +1,328 @@
+import { useState, useRef, useEffect } from "react";
+import { X, Search, Copy, ExternalLink } from "lucide-react";
+import { blank } from "./model.mjs";
+export type TregStatus = {
+  demo: boolean;
+  connected: boolean;
+  spent: number;
+  budget: number;
+  search: number;
+  contact: number;
+};
+export type Contact = {
+  name: string;
+  role: string;
+  email: string;
+  status: string;
+  linkedin: string;
+  source: string;
+};
+export type Messages = { subject: string; email: string; linkedin: string };
+type Result = typeof blank & { duplicate: boolean };
+async function api(path: string, body: object) {
+  const r = await fetch("/api/treg/" + path, {
+    method: "POST",
+    headers: { "X-JobTracker": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw Error(await r.text());
+  return r.json();
+}
+export function Discovery({
+  status,
+  refresh,
+  close,
+  done,
+}: {
+  status: TregStatus;
+  refresh: () => Promise<void>;
+  close: () => void;
+  done: (n: number) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [error, err] = useState(""),
+    [busy, B] = useState(false),
+    [preview, P] = useState<{ id: string; results: Result[] } | null>(null),
+    [selected, S] = useState<number[]>([]);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  async function run(fn: () => Promise<void>) {
+    B(true);
+    err("");
+    try {
+      await fn();
+    } catch (e) {
+      err(String(e));
+    } finally {
+      await refresh();
+      B(false);
+    }
+  }
+  return (
+    <dialog ref={ref} onCancel={(e) => (busy ? e.preventDefault() : close())}>
+      <div className="bar">
+        <h2>Fetch from Treg</h2>
+        <i />
+        <button disabled={busy} aria-label="Close search" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <div className="fields discovery">
+        <div className="wide intro">
+          {status.demo ? (
+            "Demo · Fictional jobs and contacts. No Treg requests or charges."
+          ) : (
+            <>
+              Local budget · ${status.spent.toFixed(5)} of ${status.budget} USD
+              reserved
+              <br />
+              Estimates include failed and empty requests. Check Treg for actual
+              charges.
+            </>
+          )}
+        </div>
+        {!status.demo &&
+          (!status.connected ? (
+            <form
+              className="wide connect"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const token = String(new FormData(form).get("token")).trim();
+                run(async () => {
+                  await api("token", { token });
+                  form.reset();
+                });
+              }}
+            >
+              <label>
+                Treg token
+                <input
+                  type="password"
+                  name="token"
+                  autoComplete="off"
+                  required
+                />
+              </label>
+              <small className="hint">
+                Kept in server memory until disconnect or restart. The token is
+                checked on the first search.
+              </small>
+              <button className="primary" disabled={busy}>
+                Use token
+              </button>
+            </form>
+          ) : (
+            <button
+              disabled={busy}
+              onClick={() => run(() => api("token", { token: "" }))}
+            >
+              Disconnect Treg
+            </button>
+          ))}
+        {error && <article role="alert">{error}</article>}
+        {status.connected &&
+          (!preview ? (
+            <form
+              className="wide query"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const filters = Object.fromEntries(
+                  new FormData(e.currentTarget),
+                );
+                run(async () => {
+                  const batch = await api("search", filters);
+                  P(batch);
+                  S(
+                    batch.results.flatMap((r: Result, i: number) =>
+                      r.duplicate ? [] : [i],
+                    ),
+                  );
+                });
+              }}
+            >
+              <label className="wide">
+                Job title or keywords
+                <input
+                  name="query"
+                  placeholder="QA automation engineer"
+                  required
+                  maxLength={200}
+                />
+              </label>
+              <label>
+                Market
+                <select name="market">
+                  <option>Canada</option>
+                  <option>US</option>
+                </select>
+              </label>
+              <label>
+                City or region
+                <input name="city" placeholder="Anywhere" />
+              </label>
+              <label>
+                Posted within
+                <select name="postedLimit" defaultValue="24h">
+                  <option value="1h">Past hour</option>
+                  <option value="24h">24 hours</option>
+                  <option value="week">Week</option>
+                  <option value="month">Month</option>
+                </select>
+              </label>
+              <label>
+                Work mode
+                <select name="workplaceType">
+                  <option value="">Any</option>
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="onsite">On-site</option>
+                </select>
+              </label>
+              <small className="wide hint">
+                One LinkedIn search · up to 25 jobs. Review results before
+                importing. No contact lookup.
+              </small>
+              <button
+                className="primary wide"
+                disabled={busy || status.spent + status.search > status.budget}
+              >
+                <Search />
+                {busy ? "Searching…" : "Search · $" + status.search + " USD"}
+              </button>
+              {status.spent + status.search > status.budget && (
+                <article>Local search budget reached.</article>
+              )}
+            </form>
+          ) : (
+            <>
+              <div className="bar wide">
+                <strong>
+                  {preview.results.length} results · {selected.length} selected
+                </strong>
+                <i />
+                <button disabled={busy} onClick={() => P(null)}>
+                  New search
+                </button>
+              </div>
+              {preview.results.map((r, i) => (
+                <label className="wide result" key={i}>
+                  <input
+                    type="checkbox"
+                    disabled={busy || r.duplicate}
+                    checked={selected.includes(i)}
+                    onChange={(e) =>
+                      S(
+                        e.target.checked
+                          ? [...selected, i]
+                          : selected.filter((n) => n !== i),
+                      )
+                    }
+                  />
+                  <span>
+                    <strong>{r.title}</strong> · {r.company}
+                    <small>
+                      {[r.location, r.mode, r.salary]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                    {r.duplicate && <b>Already tracked</b>}
+                  </span>
+                </label>
+              ))}
+              <button
+                className="primary wide"
+                disabled={!selected.length || busy}
+                onClick={() =>
+                  run(async () => {
+                    const { count } = await api("import", {
+                      id: preview.id,
+                      selected,
+                    });
+                    done(count);
+                  })
+                }
+              >
+                Import {selected.length} to New
+              </button>
+            </>
+          ))}
+      </div>
+    </dialog>
+  );
+}
+export function Outreach({
+  messages,
+  name,
+}: {
+  messages: Messages;
+  name: string;
+}) {
+  const [copied, C] = useState("");
+  const personalize = (s: string) =>
+    s.replace("[Name]", () => name.trim().split(/\s+/)[0] || "there");
+  return (
+    <details className="wide draft">
+      <summary>Outreach drafts · review before sending</summary>
+      {Object.entries({
+        LinkedIn: messages.linkedin,
+        Email: messages.subject + "\n\n" + messages.email,
+      }).map(([label, text]) => (
+        <section key={label}>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(personalize(text));
+                C(label);
+              } catch {
+                C("manual");
+              }
+            }}
+          >
+            <Copy />
+            {copied === label ? "Copied" : "Copy " + label}
+          </button>
+          <article>{personalize(text)}</article>
+        </section>
+      ))}
+      {copied === "manual" && (
+        <small>Select the text to copy it manually.</small>
+      )}
+    </details>
+  );
+}
+export function Suggestion({
+  person,
+  accept,
+}: {
+  person: Contact;
+  accept: () => void;
+}) {
+  return (
+    <article className="draft">
+      <strong>Possible contact · {person.name}</strong>
+      <p>{person.role}</p>
+      <small>Hiring responsibility unconfirmed. Verify before using.</small>
+      {person.email && (
+        <p>
+          {person.email} · {person.status || "Unverified"}
+        </p>
+      )}
+      {person.linkedin && (
+        <a href={person.linkedin} target="_blank" rel="noreferrer">
+          LinkedIn <ExternalLink />
+        </a>
+      )}
+      {person.source && (
+        <a href={person.source} target="_blank" rel="noreferrer">
+          Source <ExternalLink />
+        </a>
+      )}
+      <button type="button" onClick={accept}>
+        Fill contact fields
+      </button>
+    </article>
+  );
+}

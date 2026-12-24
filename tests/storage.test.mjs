@@ -132,7 +132,7 @@ test("v2 data survives the résumé upgrade with a snapshot", () => {
   );
   db.close();
   const upgraded = create(dir).db;
-  assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 3);
+  assert.equal(upgraded.prepare("PRAGMA user_version").get().user_version, 4);
   assert.equal(
     JSON.parse(upgraded.prepare("SELECT body FROM jobs").get().body).company,
     "Example",

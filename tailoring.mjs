@@ -2,7 +2,7 @@ import { template } from "./word-template.mjs";
 import { extract, word, generationFlags } from "./resume.mjs";
 import { markets } from "./model.mjs";
 
-export function tailoring({ db, app, upload, backup, generate, models }) {
+export function tailoring({ db, app, upload, backup, generate, models, treg }) {
   const run = (sql, ...params) => db.prepare(sql).run(...params);
   const busy = new Set();
   const masters = () =>
@@ -52,7 +52,7 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
       .all())
       index.get(d.job).drafts.push({ ...d, ...JSON.parse(d.analysis) });
   }
-  function plan(data, before, kind, note) {
+  function plan(data, before, kind, note, lookup) {
     const instruction = kind === "Instruction" ? note?.trim() : "";
     const entering = data.stage === "Can Do" && before?.stage !== "Can Do";
     const pending =
@@ -68,8 +68,21 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
       data.pending =
         instruction || (before?.stage === data.stage ? pending : "");
     }
+    const research = instruction
+      ? lookup === true
+      : !!pending &&
+        before.pendingLookup === true &&
+        before.domain === data.domain &&
+        before.contactRole === data.contactRole;
+    if (data.pending) data.pendingLookup = research;
     const request = instruction || (entering ? pending : "");
     if (!request || !["New", "Review", "Can Do"].includes(data.stage)) return;
+    if (
+      research &&
+      data.domain &&
+      !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(data.domain)
+    )
+      throw Error("Use a company domain like example.org.");
     generationFlags(data, models);
     const master = db
       .prepare(
@@ -84,9 +97,10 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
       throw Error(
         "Select a Word master to preserve formatting or approve the simple PDF conversion layout.",
       );
-    if (data.stage === "Can Do") return { master, instructions: request };
+    if (data.stage === "Can Do")
+      return { master, instructions: request, research };
   }
-  async function start(id, data, { master, instructions }) {
+  async function start(id, data, { master, instructions, research }) {
     busy.add(id);
     const log = (body) =>
       run(
@@ -132,6 +146,21 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
       const content = original
         ? await original.render(result.edits)
         : await word(result);
+      let candidate;
+      if (research && data.stage === "Can Do" && instructions.trim()) {
+        try {
+          candidate = await treg.contact(data);
+          log(
+            candidate
+              ? "Possible contact found. Verify before using."
+              : "No matching contact found.",
+          );
+        } catch {
+          log(
+            "Contact lookup unavailable. Check Treg connection and budget. Draft saved without a new contact.",
+          );
+        }
+      }
       const { matched, missing } = result;
       const total = matched.length + missing.length;
       const score = total ? Math.round((matched.length * 100) / total) : null;
@@ -155,7 +184,14 @@ export function tailoring({ db, app, upload, backup, generate, models }) {
           file,
           master.id,
           JSON.stringify(result),
-          JSON.stringify({ matched, missing, score, ...options }),
+          JSON.stringify({
+            matched,
+            missing,
+            score,
+            ...options,
+            candidate,
+            outreach: result.outreach,
+          }),
         );
         run(
           "UPDATE jobs SET body=?,rev=rev+1 WHERE id=?",

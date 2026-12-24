@@ -589,3 +589,65 @@ a {
     display: none;
   }
 }
+.fetch {
+  border: 1px solid #a9d2cb;
+  background: #f3faf9;
+  padding: 10px 14px;
+  color: #09685f;
+}
+.discovery {
+  max-height: calc(100dvh - 86px);
+}
+.discovery form {
+  height: auto;
+  display: grid;
+  gap: 16px;
+}
+.discovery .query {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.discovery .result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dce2eb;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.discovery .result:has(:checked) {
+  background: #f3faf9;
+  border-color: #9dcfc6;
+}
+.discovery .result input {
+  width: auto;
+  accent-color: #087f73;
+}
+.result small,
+.result b {
+  display: block;
+  color: #526078;
+  margin-top: 5px;
+}
+.draft article {
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+@media (max-width: 630px) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading h1 {
+    width: 80%;
+  }
+  .heading i {
+    display: none;
+  }
+  .fetch {
+    margin-right: auto;
+  }
+  .discovery .query {
+    grid-template-columns: 1fr;
+  }
+}

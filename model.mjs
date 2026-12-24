@@ -27,6 +27,9 @@ export const blank = {
   salary: "",
   ask: "",
   url: "",
+  applyUrl: "",
+  domain: "",
+  contactRole: "",
   description: "",
   manager: "",
   linkedin: "",
@@ -52,8 +55,8 @@ export function validate(data) {
   }))
     if (!options.includes(job[key])) throw Error("Invalid " + key);
   if (!job.company || !job.title) throw Error("Enter a company and title");
-  for (const url of [job.url, job.linkedin])
-    if (url && !/^https?:\/\//i.test(url))
+  for (const url of [job.url, job.applyUrl, job.linkedin])
+    if (url && (!URL.canParse(url) || !/^https?:\/\//i.test(url)))
       throw Error("Use a full web address");
   return job;
 }
