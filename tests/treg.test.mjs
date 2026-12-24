@@ -158,6 +158,11 @@ test("search preview, duplicate import, opt-in, privacy, spend and upgrade", asy
     limit: 3,
   });
   const draft = (await job()).drafts[0];
+  assert(
+    (await job()).events.some((e) =>
+      e.body.includes("No work email for Casey Example. Try Hunter"),
+    ),
+  );
   assert.equal(draft.contacts[0].name, "Casey Example");
   assert.equal(draft.contacts[0].email, "");
   assert.equal(draft.contactCost, 0.00095);

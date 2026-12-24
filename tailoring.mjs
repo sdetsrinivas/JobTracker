@@ -156,7 +156,6 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
           for (const person of contacts)
             if (!person.email)
               log(
-                "Follow-up",
                 "No work email for " +
                   person.name +
                   ". Try Hunter or keep the current details?",
