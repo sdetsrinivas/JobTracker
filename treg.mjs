@@ -2,10 +2,6 @@ import { markets, validate } from "./model.mjs";
 const jobs = "anyapi.linkedin.search.jobs.full",
   people = "crawl4ai.people.search";
 const prices = { [jobs]: 31200, [people]: 950 };
-// Reserve the full quoted price before each request, including ambiguous timeouts.
-const limit = Math.round(
-  Number(process.env.JOBTRACKER_TREG_BUDGET_USD ?? 1) * 1e6,
-);
 const clean = (s, n = 1500) =>
   typeof s === "string" ? s.trim().slice(0, n) : "";
 const key = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -186,6 +182,10 @@ function simulate(endpoint, params) {
   };
 }
 export function discovery({ db, app, backup, demo, transport = callTreg }) {
+  // Reserve the full quoted price before each request, including ambiguous timeouts.
+  const limit = Math.round(
+    Number(process.env.JOBTRACKER_TREG_BUDGET_USD ?? 1) * 1e6,
+  );
   let token = demo ? "" : process.env.TREG_TOKEN?.trim();
   let revision = 0;
   app.get("/api/treg/balance", async (_, res) => {

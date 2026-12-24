@@ -2,13 +2,22 @@ import { discovery } from "./treg.mjs";
 import express from "express";
 import multer from "multer";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync, renameSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { mkdirSync, existsSync, renameSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { validate } from "./model.mjs";
 import { examples } from "./demo.mjs";
 import { generate as codex, modelOptions, commonEfforts } from "./resume.mjs";
 import { tailoring } from "./tailoring.mjs";
+export function loadTregConfig(dir, env = process.env) {
+  const file = join(dir, ".env");
+  if (!existsSync(file)) return;
+  const config = parseEnv(readFileSync(file, "utf8"));
+  for (const name of ["TREG_TOKEN", "JOBTRACKER_TREG_BUDGET_USD"]) {
+    if (config[name] !== undefined) env[name] ??= config[name];
+  }
+}
 export function create(
   dir,
   demo = false,
@@ -249,6 +258,7 @@ export function create(
 if (import.meta.main) {
   process.umask(0o077);
   const demo = process.argv.includes("--demo");
+  if (!demo) loadTregConfig(import.meta.dirname);
   const dir = join(
     homedir(),
     "Library",

@@ -44,6 +44,10 @@ Run `npm test` for storage checks and `npm run build` followed by `npm run e2e` 
 Public preview. A redistribution license has not yet been chosen.
 
 
+## Optional local Treg configuration
+
+Copy `.env.example` to `.env` in the project root if the file is missing. Enter your own token after `TREG_TOKEN=` in **.env only**. Stop the personal server and relaunch it to load changes. The personal server reads just the token and budget settings. Launch environment values take precedence. The demo uses fictional Treg results and skips these file settings. Keep the example blank and never force-add the private file to Git.
+
 ## Discovery and outreach
 
 - **Fetch from Treg** opens the search panel. Demo mode simulates discovery and people search locally with fictional records. Résumé generation still uses Codex.

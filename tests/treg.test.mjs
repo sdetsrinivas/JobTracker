@@ -213,3 +213,23 @@ test("existing v4 reservations remain unconfirmed after upgrade", () => {
   assert(readdirSync(dir).some((f) => f.startsWith("before-receipts-")));
   upgraded.close();
 });
+test("optional local Treg settings respect the launch environment and ignore unrelated keys", async () => {
+  const { loadTregConfig } = await import("../server.mjs");
+  const { writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(tmpdir() + "/treg-env-");
+  const env = {};
+  loadTregConfig(dir, env);
+  assert.deepEqual(env, {});
+  writeFileSync(
+    dir + "/.env",
+    "TREG_TOKEN=fictional\nJOBTRACKER_TREG_BUDGET_USD=0.25\nOTHER=unused\n",
+  );
+  loadTregConfig(dir, env);
+  assert.deepEqual(env, {
+    TREG_TOKEN: "fictional",
+    JOBTRACKER_TREG_BUDGET_USD: "0.25",
+  });
+  env.TREG_TOKEN = "launch";
+  loadTregConfig(dir, env);
+  assert.equal(env.TREG_TOKEN, "launch");
+});
