@@ -1,61 +1,76 @@
 # JobTracker
 
-A local, single-user job application board. Manual tracking works without AI. Optional Word tailoring uses a ChatGPT sign-in through the bundled Codex CLI.
+Track applications on a private board that runs on your computer. Add jobs, move cards between stages and keep the résumé you submitted with each application. Manual tracking works without an account or API key.
 
-## Start
+## 1. Install JobTracker
 
-Use Node.js 26 and npm. On macOS double-click **Launch Demo.command** to explore fictional jobs or **Launch JobTracker.command** to start a separate personal workspace. Keep its terminal open while working. Press Control-C there to stop.
+Install [Git](https://git-scm.com/downloads) and [Node.js 26](https://nodejs.org/en/download) with npm. Open Terminal and run these commands one at a time.
 
-From a terminal, run `npm ci`, then choose one command.
+```sh
+git clone https://github.com/sdetsrinivas/JobTracker.git
+cd JobTracker
+npm ci
+```
 
-| Command | Workspace | Address |
-| --- | --- | --- |
-| npm run demo | Fictional jobs on first run | http://127.0.0.1:4173 |
-| npm start | Personal, initially empty | http://127.0.0.1:4174 |
+Run the remaining commands from the `JobTracker` folder.
 
-Drag cards between stages using the mouse or trackpad. On a touchscreen, drag the company row by its dotted grip. Press Escape to cancel a drag. Alternatively, open a ticket and edit Stage. Scroll horizontally for later stages. Group by priority or market. Dragging across priority rows updates priority. A cross-market move opens the editor for confirmation. Open a card for a centered editor with résumé instructions near the top.
+## 2. Start a workspace
 
-Enter company and job title to save. Save additional comments, tailoring instructions and files by reopening the card. Comments always stay local. Moving to Applied sets the application date if empty. Attach the final document in the editor, one file per save, up to 15 MB. Trash retains files and history. Previously archived tickets are also recoverable from Trash.
+Choose one row. Run the command and open the address in your browser, or double-click the macOS launcher in Finder.
 
-On the first launch after upgrading from 0.2.0, the app saves a snapshot before archiving jobs in Resume Not Selected, No Response and Offer Accepted. Their earlier stages are recorded in the activity history.
+| Workspace | Terminal | macOS launcher | Open |
+| --- | --- | --- | --- |
+| Demo with fictional jobs | `npm run demo` | `Launch Demo.command` | [Demo](http://127.0.0.1:4173) |
+| Personal, initially empty | `npm start` | `Launch JobTracker.command` | [Personal](http://127.0.0.1:4174) |
 
-## Résumé tailoring
+Keep Terminal open while using the app. Press **Control-C** there to stop it. To return later, start the same workspace again. Each workspace has its own database.
 
-1. Use **Résumés** to upload a DOCX for Canada or the US. Text-based PDFs can be stored for reference only. Upload a new master for each version. The original file remains downloadable.
-2. Open a ticket, add the job description, and select a matching master. Choose **Tailoring instructions** as the note type and write what to highlight or omit. You can add experience missing from the master. Describe your level of involvement, for example “Add my brief hands-on experience with JMeter and k6.” Choose a model version and reasoning effort below the instructions, or keep Codex defaults. Choices are remembered per ticket and recorded with each new draft.
-3. Save in **New** or **Review** to queue those instructions for the next move to **Can Do**. Changing the company, title, market, master or description clears queued instructions. Moving to any other stage besides Can Do also clears them. Saving new instructions in **Can Do** starts immediately. A drag alone with no pending instructions never runs Codex.
-4. On success, open **Review** and download the Word draft. DOCX masters are edited in place on a copy, retaining the original Word layout, styles, headers and footers. Added paragraphs use the anchor paragraph’s style. Text changes may shift line and page breaks. Tailoring requires the original DOCX. The app never rebuilds a Word layout from a PDF. The ATS estimate uses only identified requirements quoted from the job description. It measures the percentage marked as covered by the model. Check all facts and scores before applying.
-5. For another version, add fresh instructions and move back to **Can Do**. The latest draft is included if it used the same master. Upload your own final PDF in Attachments.
+In **Personal**, click **Add job**, enter the company and job title, then click **Save job**. Drag the card to change stages. Open it to add comments, contacts or attachments. You can skip both optional integrations below.
 
-Codex sends the job title, company, market, description, extracted master text, instructions and applicable prior draft to OpenAI. This uses your ChatGPT allowance. Sign in via `npx codex login` if needed. There is no paid API fallback. Leave the app running while a draft is being prepared. On failure, check sign-in and submit fresh instructions. No automatic applications.
+## 3. Find jobs with Treg (optional)
 
-The first launch of this version takes a pre-upgrade snapshot before adding résumé storage. Run `npm run test:resumes` after building for a Chrome workflow with a fake generator.
+1. [Create a Treg account or sign in](https://treg.to/app). Choose your team, check its prepaid balance and create a team API key in the dashboard. Copy the key privately. See the [Treg API guide](https://treg.to/docs).
+2. Stop the personal server if it is running. On macOS or Linux, run the following command to create your local settings file without overwriting an existing one.
 
-## Local storage and recovery
+   ```sh
+   cp -n .env.example .env
+   ```
 
-The loopback server stores each workspace in its own folder under `~/Library/Application Support/JobTracker/` using the home directory on all platforms. The personal folder holds jobs.sqlite, with file contents included. Databases and snapshots are unencrypted. Use a trusted computer and keep an independent backup. Avoid exposing the service to the network.
+3. Open `.env` in a text editor. Replace the placeholder below with your key and save. Leave `.env.example` unchanged. Git ignores `.env`.
 
-The backup icon creates a snapshot next to the database. The personal workspace also takes a snapshot before the first edit of each UTC day. Snapshots accumulate until you remove them. To recover, stop the server, move the current database to a safe place, copy a chosen snapshot as jobs.sqlite in the same folder, then restart. Never commit these files.
+   ```dotenv
+   TREG_TOKEN=replace_with_your_team_key
+   JOBTRACKER_TREG_BUDGET_USD=1
+   ```
 
-## Development
+4. Run `npm start` and open [Personal](http://127.0.0.1:4174). Check **Treg balance**. If the app asks for a token, check the filename and restart after editing.
+5. Click **Fetch from Treg**, enter a role and location, and check the price before searching. Select the listings you want and import them into **New**. JobTracker skips duplicates.
 
-Run `npm test` for storage checks and `npm run build` followed by `npm run e2e` for the Chrome workflow. For the cross-browser drag suite, install WebKit with `npx playwright install webkit`, then run `npm run test:drag`. Tests use temporary folders. The server uses Express and Node SQLite. The React client is built with TypeScript and Vite.
+The US$1 setting is a cumulative local spending limit across restarts. Your Treg balance is separate. Use **Recent charges** to check costs. Demo simulates Treg searches and ignores your key.
 
-Public preview. A redistribution license has not yet been chosen.
+## 4. Tailor a résumé with Codex (optional)
 
+1. Run `npx codex login` in the project folder. Choose **Sign in with ChatGPT** and finish in your browser. Check with `npx codex login status`. JobTracker uses your [ChatGPT access to Codex](https://developers.openai.com/codex/auth/), including in Demo.
+2. Open **Résumés** and upload a DOCX master for Canada or the US. Tailoring edits a copy and preserves Word styles. Longer text may shift page breaks. PDFs are for reference or final attachments.
+3. Open a job in **New**. Set the market and paste the job description. Select a matching master, change **Note type** to **Tailoring instructions** and describe what to highlight or remove. Choose a model and effort or keep the defaults.
+4. Save the ticket and move it to **Can Do**. Saving fresh instructions directly in **Can Do** starts immediately. Ordinary comments never start tailoring. Keep the app running until the draft is ready.
+5. Open **Review** and download the Word draft. Check the facts and formatting. For another version, save fresh instructions and move it back to **Can Do**.
+6. Apply manually. Attach the final PDF, set the stage to **Applied** and save.
 
-## Optional local Treg configuration
+Tailoring sends the job details, résumé text, instructions and relevant previous draft to OpenAI. If you opt into contact research, Treg receives employer and role details. Extra email searches require separate approval. You send outreach yourself.
 
-Copy `.env.example` to `.env` in the project root if the file is missing. Enter your own token after `TREG_TOKEN=` in **.env only**. Stop the personal server and relaunch it to load changes. The personal server reads just the token and budget settings. Launch environment values take precedence. The demo uses fictional Treg results and skips these file settings. Keep the example blank and never force-add the private file to Git.
+## Where your work is saved
 
-## Discovery and outreach
+**Save job** writes changes to the local database. Save before closing the editor. The backup button is optional and cannot capture unsaved text.
 
-- **Fetch from Treg** opens the search panel. Demo mode simulates discovery and people search locally with fictional records. Résumé generation still uses Codex.
-- In the personal workspace, enter a token from [Treg](https://treg.to/docs) in this panel. It stays in server memory until disconnect or restart. Alternatively set `TREG_TOKEN` in the launch environment. An environment token returns after restart. Never commit a token.
-- Search by keywords, market, city or region, age and work mode. Each click requests one page of up to 25 LinkedIn listings from AnyAPI. Preview jobs and import selected rows into New. Matches on URL or normalized employer, title, market and location are skipped across all stages. The latest preview stays in memory until replaced or restarted.
-- The local budget defaults to US$1 across restarts. To change the cumulative ceiling set `JOBTRACKER_TREG_BUDGET_USD` before starting. The app reserves the quoted amount per attempt ($0.0312 per job search or $0.00095 for one Crawl4AI contact). A receipt from the X-Treg-Cost-Micro header replaces the reservation with the actual charge, including zero. Without a receipt the reservation remains. Open Recent charges for the last ten calls. The board displays the connected team’s prepaid balance separately, with refresh on connection, on calls and by clicking the balance. No automatic retries.
-- To research a contact, check the lookup option with a fresh tailoring instruction. Optionally specify the employer domain and target role. Only after successful tailoring in Can Do does the app send the domain or company name and target role to Treg. Choose one to three results (one by default, up to $0.00285 for three). The latest three distinct suggestions for this employer are available together. Choose Use for outreach and save the ticket to keep your primary recipient. Earlier results stay with their draft versions. The green check indicates an explicit verified status from the provider, not an independent check by JobTracker. A match does not establish hiring responsibility. Only work addresses matching the returned company domain are shown. A failed lookup leaves your Word draft available.
-- **Ask every time**. When a suggested contact lacks a work email, open the amber prompt in Review. Approve one Hunter lookup for the displayed name and domain (up to US$0.0245, a miss is free), keep the details without another search, or close the ticket to decide later. Approval moves the ticket into Can Do for the lookup and returns it to Review without regenerating the Word file. Each approval is separate. No automatic retries. In the demo choose three contacts for a fictional missing-email example.
-- Open Outreach drafts on the ticket to copy the latest LinkedIn note or email. Codex drafts these during tailoring. Check the wording and recipient before sending manually.
+On macOS, press **Shift-Command-G** in Finder and paste `~/Library/Application Support/JobTracker/personal/`. For Demo, replace `personal` with `demo`.
 
-Run `npm run test:discovery` after building to exercise fictional searches. The storage tests use a fake Treg transport and never consume credit.
+| File | Contents |
+| --- | --- |
+| `jobs.sqlite` | Jobs, history, uploaded masters, generated Word drafts and attachments |
+| `daily-YYYY-MM-DD.sqlite` | Personal workspace snapshot taken **before** the first edit of that UTC day |
+| `backup-*.sqlite` | Snapshot of saved data when you click **Create local backup** in the top right |
+
+For a copy that includes today's changes, save your work and click **Create local backup**. Snapshots stay alongside the database until removed. These files are unencrypted. Keep a copy on a separate, protected drive. Keep your private `.env` separate from the database and out of Git.
+
+To restore, stop the server, move the current `jobs.sqlite` to a safe location, then **copy** the chosen snapshot into the workspace folder as `jobs.sqlite`. Restart and check your records.
