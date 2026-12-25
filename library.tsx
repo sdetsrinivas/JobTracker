@@ -139,7 +139,7 @@ export function Drafts({
             <Download />
             Word draft v{d.version}
             <i />
-            {d.score != null ? "ATS estimate " + d.score + "%" : "Unscored"}
+            {d.score != null ? "Codex coverage " + d.score + "%" : "Unscored"}
           </a>
           <small>
             Master · {masters.find((m) => m.id === d.master)?.label}

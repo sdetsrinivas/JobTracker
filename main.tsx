@@ -1,3 +1,4 @@
+import { AtsReport, type Activity } from "./AtsReport";
 import {
   EmailDecision,
   Balance,
@@ -51,7 +52,7 @@ type Ticket = Job & {
   running?: boolean;
   pending?: string;
   pendingLookup?: boolean;
-  events: { kind: string; body: string; time: number }[];
+  events: Activity[];
   files: { id: number; name: string }[];
 };
 function missingEmails(j: Ticket) {
@@ -177,7 +178,7 @@ function Card({
           <span className="badge">
             Word v{j.drafts[0].version}{" "}
             {j.drafts[0].score != null &&
-              " · ATS estimate " + j.drafts[0].score + "%"}
+              " · Codex coverage " + j.drafts[0].score + "%"}
           </span>
         )
       )}
@@ -661,6 +662,13 @@ function Editor({
       c.status.toLowerCase() === "verified",
   );
   const latest = j.drafts?.[0];
+  const latestReport = j.events.find((e) => e.report)?.report;
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  const changedPosting =
+    data.description !== j.description ||
+    data.title !== j.title ||
+    data.company !== j.company ||
+    data.market !== j.market;
   const messages =
     latest?.company === data.company && latest?.title === data.title
       ? latest.outreach
@@ -781,6 +789,7 @@ function Editor({
               ? "What should change in your résumé?"
               : "Local comment"}
             <textarea
+              ref={noteBox}
               rows={5}
               placeholder={
                 kind === "Comment"
@@ -791,6 +800,23 @@ function Editor({
               onChange={(e) => S(e.target.value)}
             />
           </label>
+          {latestReport && (
+            <AtsReport
+              report={{
+                ...latestReport,
+                stale: latestReport.stale || changedPosting,
+              }}
+              write={
+                ["New", "Review", "Can Do"].includes(data.stage) &&
+                (kind === "Instruction" || !note.trim())
+                  ? () => {
+                      K("Instruction");
+                      noteBox.current?.focus();
+                    }
+                  : undefined
+              }
+            />
+          )}
           {(kind === "Instruction" || j.pending) && (
             <>
               <small className="wide hint">
@@ -993,14 +1019,18 @@ function Editor({
             />
           </label>
           <h3>Activity</h3>
-          {j.events.map((e, i) => (
-            <article key={i}>
-              <small>
-                {e.kind} · {new Date(e.time).toLocaleString()}
-              </small>
-              {e.body}
-            </article>
-          ))}
+          {j.events.map((e, i) =>
+            e.report ? (
+              <AtsReport key={i} report={e.report} />
+            ) : (
+              <article key={i}>
+                <small>
+                  {e.kind} · {new Date(e.time).toLocaleString()}
+                </small>
+                {e.body}
+              </article>
+            ),
+          )}
         </div>
         {error && <p role="alert">{error}</p>}
         <div className="bar">

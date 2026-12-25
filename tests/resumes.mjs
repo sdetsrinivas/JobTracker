@@ -198,7 +198,22 @@ try {
   );
   await btn("Cancel").click();
   await card.click();
-  await instruction("Shorten the summary");
+  const panel = page.locator(".ats").first();
+  await panel.getByText("ATS Engine · Word draft v1").waitFor();
+  await panel.getByText("View ATS findings").click();
+  await panel.getByText(/Layout is unchecked/).waitFor();
+  await page.getByPlaceholder("Write a comment…").fill("Keep this local");
+  assert.equal(await btn("Write instructions from findings").count(), 0);
+  await page.getByPlaceholder("Write a comment…").fill("");
+  await btn("Write instructions from findings").click();
+  assert.equal(
+    await page.getByPlaceholder("Describe what to change…").inputValue(),
+    "",
+  );
+  assert.equal(await lookup.isChecked(), false);
+  await page
+    .getByPlaceholder("Describe what to change…")
+    .fill("Shorten the summary");
   assert.equal(await model.inputValue(), "gpt-6.2-sol");
   await model.selectOption("gpt-6.3-astra");
   await effort.selectOption("high");
@@ -213,9 +228,12 @@ try {
     ),
   );
   assert.equal(calls[1].previous, undefined);
+  assert.equal(calls[1].instructions, "Shorten the summary");
   await page.reload();
   await card.click();
   assert.equal(await suggestions.count(), 3);
+  await panel.getByText("ATS Engine · Word draft v2").waitFor();
+  assert.equal(await page.locator(".ats").count(), 3);
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
