@@ -1,9 +1,6 @@
 # Unreleased
 
-4A evaluates local ATS Engine 0.22.0 against fictional Canadian and US QA examples.
-4B records local text analysis for generated Word documents and flags stale reports.
-4D compares draft versions and saved PDFs locally, and displays job match on cards.
-4C adds expandable ATS comments, evidence and a shortcut to write fresh instructions.
+Milestone 4 adds local ATS checks for new Word drafts and saved PDFs, expandable comments and version comparisons. Score badges are green above 85, yellow from 70 through 85 and red below 70.
 
 Centered the ticket editor and brought instructions to the top. Removed List and Archived navigation. Existing archived records remain recoverable through Trash. Tailoring now requires a DOCX master to preserve styling.
 

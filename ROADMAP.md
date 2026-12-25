@@ -1,12 +1,13 @@
 # JobTracker handoff
 
-Milestones 1–3, ticket fixes (#5) and the setup guide (#6) are merged. Milestone 4 is implemented on stacked branches awaiting review. Merge only after approval, in order from 4A through 4D. The previous final milestone moves to 5.
+Milestones 1–4 are accepted, including ticket fixes (#5) and the setup guide (#6). Milestone 5 is on hold until the user requests it.
 
 | Milestone | Accepted scope | Pull requests |
 | --- | --- | --- |
 | 1 | Local board, swimlanes, attachments, activity history, snapshots and drag fixes | #1, #2 |
 | 2 | Market-specific masters, Codex model and effort selection, editable versioned Word drafts, formatting preservation and estimated requirement coverage | #3 |
 | 3 | Optional Treg search, selective import, duplicate checks, balance and receipts, up to three contact suggestions, per-person Hunter approval and manual outreach drafts | #4 |
+| 4 | Local ATS scoring, report comments, version comparisons, PDF checks and score colors | #7–#10 |
 
 ## Decisions to preserve
 
@@ -16,7 +17,7 @@ Milestones 1–3, ticket fixes (#5) and the setup guide (#6) are merged. Milesto
 
 ## Verification and next work
 
-Storage, build and Playwright workflows passed for Milestone 3. Codex was tested with fictional content. The application's live Treg billing, balance and Hunter responses still need real-account verification. Do not spend credits to test without approval.
+Storage, build and Playwright workflows passed through Milestone 4. Codex was tested with fictional content. The application's live Treg billing, balance and Hunter responses still need real-account verification. Do not spend credits to test without approval.
 
 ## Milestone 4 — Local résumé checks
 
