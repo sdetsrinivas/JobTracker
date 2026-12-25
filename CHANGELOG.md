@@ -1,6 +1,7 @@
 # Unreleased
 
 4A evaluates local ATS Engine 0.22.0 against fictional Canadian and US QA examples.
+4B records local text analysis for generated Word documents and flags stale reports.
 
 Centered the ticket editor and brought instructions to the top. Removed List and Archived navigation. Existing archived records remain recoverable through Trash. Tailoring now requires a DOCX master to preserve styling.
 

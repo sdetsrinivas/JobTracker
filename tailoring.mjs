@@ -1,3 +1,4 @@
+import { analyze, recordReport } from "./ats.mjs";
 import { template } from "./word-template.mjs";
 import { extract, generationFlags } from "./resume.mjs";
 import { markets } from "./model.mjs";
@@ -178,6 +179,7 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
         "-Resume-v" +
         version +
         ".docx";
+      const analysis = await analyze(data, filename, content, master.text);
       db.exec("BEGIN IMMEDIATE");
       try {
         const file = run(
@@ -210,6 +212,7 @@ export function tailoring({ db, app, upload, backup, generate, models, treg }) {
           JSON.stringify({ ...data, stage: "Review" }),
           id,
         );
+        recordReport(db,id,data,{file,version,coverage:score},analysis);
         log("Word draft v" + version + " ready · Can Do → Review");
         db.exec("COMMIT");
       } catch (e) {
