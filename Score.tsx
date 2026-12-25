@@ -8,11 +8,11 @@ export function Score({
   empty?: string;
 }) {
   if (value == null) return <span>{empty}</span>;
-  const band = value > 85 ? "green" : value >= 75 ? "yellow" : "red";
+  const band = value > 85 ? "green" : value >= 70 ? "yellow" : "red";
   return (
     <b
       className={"score score-" + band}
-      title="Green above 85 · Yellow 75–85 · Red below 75"
+      title="Green above 85 · Yellow 70–85 · Red below 70"
     >
       {value}
       {unit}

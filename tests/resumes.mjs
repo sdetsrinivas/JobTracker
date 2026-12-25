@@ -334,9 +334,9 @@ try {
     Object.assign(reports[0].analysis, {
       readiness: 86,
       match: 85,
-      baseline: { readiness: 74, match: null },
+      baseline: { readiness: 69, match: null },
     });
-    reports[0].coverage = 75;
+    reports[0].coverage = 70;
     job.events = job.events.filter((e) => !e.report || e.report.version);
     job.stage = "Review";
     job.events = job.events.filter((e) => !e.body.startsWith("Draft failed."));
