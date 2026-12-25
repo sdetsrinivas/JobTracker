@@ -77,7 +77,8 @@ try {
   await upload("Canada QA", "Canada", "example.docx", original);
   const fixture = await browser.newPage();
   await fixture.setContent("<p>Example CV with TypeScript</p>");
-  await upload("US QA", "US", "example.pdf", await fixture.pdf());
+  const finalPdf = await fixture.pdf();
+  await upload("US QA", "US", "example.pdf", finalPdf);
   await fixture.close();
   const download = async (link) =>
     (
@@ -234,9 +235,36 @@ try {
   assert.equal(await suggestions.count(), 3);
   await panel.getByText("ATS Engine · Word draft v2").waitFor();
   assert.equal(await page.locator(".ats").count(), 3);
+  await panel.getByText(/Compare versions/).click();
+  await panel.getByText("Word v1", { exact: true }).waitFor();
+  await page.screenshot({ path: "/tmp/jobtracker-ats-review.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(
+    await page
+      .locator(".ticket .fields")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  await page.setViewportSize({ width: 1280, height: 820 });
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
+  await page.locator("input[type=file]").setInputFiles({
+    name: "submitted.pdf",
+    mimeType: "application/pdf",
+    buffer: finalPdf,
+  });
+  await save();
+  await card.click();
+  await page.getByLabel("Job description").fill("Updated role");
+  assert.equal(await page.getByText(/Job details changed/).count(), 3);
+  assert(await btn("Check final PDF").isDisabled());
+  await btn("Cancel").click();
+  await card.click();
+  await btn("Check final PDF").click();
+  await panel.getByText("ATS Engine · submitted.pdf").waitFor();
+  await panel.getByText(/Compare versions.*Word v2/).click();
+  assert.equal(await page.getByLabel("Stage").inputValue(), "Review");
+  assert.equal(calls.length, 2);
   await btn("Cancel").click();
   await drag("Can Do");
   assert.equal(calls.length, 2);
@@ -295,6 +323,49 @@ try {
     },
   );
   assert.match(await response.text(), /original DOCX/);
+  // Exercise both boundaries without coupling the test to the scoring rubric.
+  await page.route("**/api", async (route) => {
+    const json = await (await route.fetch()).json();
+    const job = json.jobs.find((j) => j.company === "Orbit North");
+    const reports = job.events
+      .filter((e) => e.report?.version)
+      .map((e) => e.report);
+    for (const report of reports) report.stale = false;
+    Object.assign(reports[0].analysis, {
+      readiness: 86,
+      match: 85,
+      baseline: { readiness: 69, match: null },
+    });
+    reports[0].coverage = 70;
+    job.events = job.events.filter((e) => !e.report || e.report.version);
+    job.stage = "Review";
+    job.events = job.events.filter((e) => !e.body.startsWith("Draft failed."));
+    await route.fulfill({ json });
+  });
+  await page.reload();
+  await card.locator(".score-yellow").waitFor();
+  await card.click();
+  const bands = await panel
+    .locator(".ats-scores .score")
+    .evaluateAll((nodes) =>
+      nodes.map((n) => getComputedStyle(n).backgroundColor),
+    );
+  await panel.getByText(/Compare versions/).click();
+  const red = await panel
+    .locator("tbody tr")
+    .first()
+    .locator(".score-red")
+    .evaluate((n) => getComputedStyle(n).backgroundColor);
+  assert.equal(bands[1], bands[2]);
+  assert.equal(new Set([...bands, red]).size, 3);
+  assert.equal(
+    await panel.locator("tbody tr").first().locator(".score").count(),
+    1,
+  );
+  assert.equal(
+    await panel.locator(".ats-scores .score-green").innerText(),
+    "86/100",
+  );
   assert.equal(calls.length, 3);
   console.log(
     "Library, PDF and DOCX import, instruction gate, two drafts, recovery and no replay passed",

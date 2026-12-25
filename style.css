@@ -826,7 +826,25 @@ dialog.ticket {
 }
 .ats-scores b {
   font-size: 16px;
-  color: #086e61;
+}
+.score {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score-green {
+  background: #d6f5df;
+  color: #116334;
+}
+.score-yellow {
+  background: #ffed9a;
+  color: #674900;
+}
+.score-red {
+  background: #ffe1df;
+  color: #952b27;
 }
 .ats-warning {
   color: #895113;
@@ -845,4 +863,31 @@ dialog.ticket {
 }
 .ats ul {
   padding-left: 20px;
+}
+.ats table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+.ats th,
+.ats td {
+  padding: 6px 3px;
+  text-align: right;
+  border-bottom: 1px solid #dce9e7;
+}
+.ats th:first-child,
+.ats td:first-child {
+  text-align: left;
+  width: 40%;
+}
+.attachment {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.attachment a {
+  min-width: 0;
 }

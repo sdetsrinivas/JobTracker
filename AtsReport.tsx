@@ -1,8 +1,10 @@
+import { Score } from "./Score";
 type Scores = { readiness: number; match: number | null };
 type Analysis = Scores & {
   engine: { version: string; policy: string };
   date: string;
   hard: string[];
+  matched?: string[];
   soft: string[];
   fixes: string[];
   warnings: string[];
@@ -31,9 +33,11 @@ export type Activity = {
 
 export function AtsReport({
   report: r,
+  history,
   write,
 }: {
   report: Report;
+  history?: Activity[];
   write?: () => void;
 }) {
   const a = r.analysis;
@@ -56,18 +60,19 @@ export function AtsReport({
         <>
           <div className="ats-scores">
             <span>
-              Readiness <b>{a.readiness}/100</b>
+              Readiness <Score value={a.readiness} unit="/100" />
             </span>
             <span>
               Job match{" "}
-              <b>{a.match == null ? "Unavailable" : a.match + "/100"}</b>
+              <Score value={a.match} unit="/100" empty="Unavailable" />
             </span>
             {r.coverage != null && (
               <span>
-                Codex coverage <b>{r.coverage}%</b>
+                Codex coverage <Score value={r.coverage} unit="%" />
               </span>
             )}
           </div>
+          {history && !r.stale && <Comparison report={r} history={history} />}
           {a.hard.length > 0 && (
             <p>
               <b>Missing keywords</b> · {a.hard.slice(0, 6).join(", ")}
@@ -133,5 +138,115 @@ export function AtsReport({
         </>
       )}
     </article>
+  );
+}
+
+function Comparison({
+  report,
+  history,
+}: {
+  report: Report;
+  history: Activity[];
+}) {
+  const a = report.analysis!;
+  const versions = history.flatMap((e) => {
+    const r = e.report;
+    return r &&
+      !r.stale &&
+      r.analysis?.engine.version === a.engine.version &&
+      r.analysis.engine.policy === a.engine.policy
+      ? [r]
+      : [];
+  });
+  const prior = versions.slice(1).find((r) => r.version);
+  const change = (
+    current: number | null | undefined,
+    old: number | null | undefined,
+  ) => {
+    if (current == null || old == null) return "—";
+    return (current > old ? "+" : "") + (current - old);
+  };
+  const baseline = a.baseline ?? prior?.analysis?.baseline;
+  if (!baseline && !prior) return null;
+  const before = prior?.analysis;
+  const gained = before?.hard.filter((term) => a.matched?.includes(term)) ?? [];
+  const lost = before?.matched?.filter((term) => a.hard.includes(term)) ?? [];
+  return (
+    <details>
+      <summary>
+        Compare versions
+        {prior && before && (
+          <>
+            {" "}
+            · vs Word v{prior.version} · Match change{" "}
+            {change(a.match, before.match)}
+          </>
+        )}
+      </summary>
+      <table>
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Ready</th>
+            <th>Match</th>
+            <th>Codex</th>
+          </tr>
+        </thead>
+        <tbody>
+          {baseline && (
+            <tr>
+              <td>Master{!a.baseline ? " of v" + prior?.version : ""}</td>
+              <td>
+                <Score value={baseline.readiness} />
+              </td>
+              <td>
+                <Score value={baseline.match} />
+              </td>
+              <td>—</td>
+            </tr>
+          )}
+          {versions.map((v, i) => (
+            <tr key={i}>
+              <td>{v.version ? "Word v" + v.version : v.name}</td>
+              <td>
+                <Score value={v.analysis!.readiness} />
+              </td>
+              <td>
+                <Score value={v.analysis!.match} />
+              </td>
+              <td>
+                <Score value={v.coverage} unit="%" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {before && (
+        <p>
+          Change from Word v{prior?.version} · Readiness{" "}
+          {change(a.readiness, before.readiness)} · Match{" "}
+          {change(a.match, before.match)} · Codex{" "}
+          {change(report.coverage, prior?.coverage)}
+        </p>
+      )}
+      {!!gained.length && <p>New matches · {gained.join(", ")}</p>}
+      {!!lost.length && (
+        <p className="ats-warning">
+          Previously matched terms missing · {lost.join(", ")}
+        </p>
+      )}
+      {before &&
+        a.warnings
+          .filter((w) => !before.warnings.includes(w))
+          .map((w, i) => (
+            <p key={i} className="ats-warning">
+              New warning · {w}
+            </p>
+          ))}
+      <small>
+        Same posting, engine and policy. Scores out of 100. Term changes compare
+        the displayed hard keyword lists.
+      </small>
+    </details>
   );
 }

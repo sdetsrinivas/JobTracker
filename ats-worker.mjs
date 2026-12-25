@@ -30,6 +30,7 @@ try {
     ...scores(report),
     engine,
     date: options.now.toISOString().slice(0, 10),
+    matched: report.matchedKeywords.slice(0, 200).map(short),
     hard: missingKeywordGroups.hard.slice(0, 20).map(short),
     soft: missingKeywordGroups.soft.slice(0, 20).map(short),
     fixes: prioritizedFixes.slice(0, 5).map(short),

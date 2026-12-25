@@ -69,3 +69,52 @@ export async function analyze(job, name, content, masterText) {
     if (worker) void worker.terminate();
   }
 }
+
+// Score only an already saved PDF on this ticket. Never call the job-save path.
+export function registerPdfCheck({ app, db, backup, busy }) {
+  app.post("/api/ats/pdf", async (req, res) => {
+    const { id, file, rev } = req.body;
+    if (![id, file, rev].every(Number.isSafeInteger))
+      throw Error("Choose a saved attachment.");
+    const row = db
+      .prepare(
+        "SELECT jobs.body,jobs.rev,files.content,files.name FROM files JOIN jobs ON jobs.id=files.job WHERE files.job=? AND files.id=?",
+      )
+      .get(id, file);
+    if (!row || !/\.pdf$/i.test(row.name))
+      throw Error("Choose a PDF attached to this ticket.");
+    if (row.rev !== rev || busy.has(id))
+      return res
+        .status(409)
+        .send("Ticket changed or busy. Reopen it before checking.");
+    const job = JSON.parse(row.body);
+    if (!job.description)
+      throw Error("Save a job description before checking the PDF.");
+    busy.add(id);
+    try {
+      const analysis = await analyze(job, row.name, row.content);
+      if (!analysis)
+        throw Error(
+          "Could not read this PDF. Use a text-based PDF up to 80,000 characters. Your attachment is unchanged.",
+        );
+      backup();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (
+          !db
+            .prepare("UPDATE jobs SET rev=rev+1 WHERE id=? AND rev=?")
+            .run(id, rev).changes
+        )
+          throw Error("Reopen the changed ticket.");
+        recordReport(db, id, job, { file, name: row.name }, analysis);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      res.json({ ok: true });
+    } finally {
+      busy.delete(id);
+    }
+  });
+}
