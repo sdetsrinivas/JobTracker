@@ -248,13 +248,11 @@ try {
   await page.getByText("gpt-6.2-sol · medium effort").waitFor();
   await page.getByText("gpt-6.3-astra · high effort").waitFor();
   assert.equal(await page.getByRole("link", { name: /Word draft/ }).count(), 2);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "submitted.pdf",
-      mimeType: "application/pdf",
-      buffer: finalPdf,
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "submitted.pdf",
+    mimeType: "application/pdf",
+    buffer: finalPdf,
+  });
   await save();
   await card.click();
   await page.getByLabel("Job description").fill("Updated role");
@@ -325,6 +323,49 @@ try {
     },
   );
   assert.match(await response.text(), /original DOCX/);
+  // Exercise both boundaries without coupling the test to the scoring rubric.
+  await page.route("**/api", async (route) => {
+    const json = await (await route.fetch()).json();
+    const job = json.jobs.find((j) => j.company === "Orbit North");
+    const reports = job.events
+      .filter((e) => e.report?.version)
+      .map((e) => e.report);
+    for (const report of reports) report.stale = false;
+    Object.assign(reports[0].analysis, {
+      readiness: 86,
+      match: 85,
+      baseline: { readiness: 74, match: null },
+    });
+    reports[0].coverage = 75;
+    job.events = job.events.filter((e) => !e.report || e.report.version);
+    job.stage = "Review";
+    job.events = job.events.filter((e) => !e.body.startsWith("Draft failed."));
+    await route.fulfill({ json });
+  });
+  await page.reload();
+  await card.locator(".score-yellow").waitFor();
+  await card.click();
+  const bands = await panel
+    .locator(".ats-scores .score")
+    .evaluateAll((nodes) =>
+      nodes.map((n) => getComputedStyle(n).backgroundColor),
+    );
+  await panel.getByText(/Compare versions/).click();
+  const red = await panel
+    .locator("tbody tr")
+    .first()
+    .locator(".score-red")
+    .evaluate((n) => getComputedStyle(n).backgroundColor);
+  assert.equal(bands[1], bands[2]);
+  assert.equal(new Set([...bands, red]).size, 3);
+  assert.equal(
+    await panel.locator("tbody tr").first().locator(".score").count(),
+    1,
+  );
+  assert.equal(
+    await panel.locator(".ats-scores .score-green").innerText(),
+    "86/100",
+  );
   assert.equal(calls.length, 3);
   console.log(
     "Library, PDF and DOCX import, instruction gate, two drafts, recovery and no replay passed",

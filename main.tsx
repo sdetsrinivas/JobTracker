@@ -1,3 +1,4 @@
+import { Score } from "./Score";
 import { AtsReport, type Activity } from "./AtsReport";
 import {
   EmailDecision,
@@ -180,12 +181,22 @@ function Card({
         j.drafts?.[0] && (
           <span className="badge">
             Word v{j.drafts[0].version}{" "}
-            {currentReport?.stale
-              ? " · Posting changed"
-              : currentReport?.analysis?.match != null
-                ? " · Match " + currentReport.analysis.match + "/100"
-                : j.drafts[0].score != null &&
-                  " · Codex coverage " + j.drafts[0].score + "%"}
+            {currentReport?.stale ? (
+              " · Posting changed"
+            ) : currentReport?.analysis?.match != null ? (
+              <>
+                {" "}
+                · Match{" "}
+                <Score value={currentReport.analysis.match} unit="/100" />
+              </>
+            ) : (
+              j.drafts[0].score != null && (
+                <>
+                  {" "}
+                  · Codex coverage <Score value={j.drafts[0].score} unit="%" />
+                </>
+              )
+            )}
           </span>
         )
       )}

@@ -1,3 +1,4 @@
+import { Score } from "./Score";
 type Scores = { readiness: number; match: number | null };
 type Analysis = Scores & {
   engine: { version: string; policy: string };
@@ -59,15 +60,15 @@ export function AtsReport({
         <>
           <div className="ats-scores">
             <span>
-              Readiness <b>{a.readiness}/100</b>
+              Readiness <Score value={a.readiness} unit="/100" />
             </span>
             <span>
               Job match{" "}
-              <b>{a.match == null ? "Unavailable" : a.match + "/100"}</b>
+              <Score value={a.match} unit="/100" empty="Unavailable" />
             </span>
             {r.coverage != null && (
               <span>
-                Codex coverage <b>{r.coverage}%</b>
+                Codex coverage <Score value={r.coverage} unit="%" />
               </span>
             )}
           </div>
@@ -195,17 +196,27 @@ function Comparison({
           {baseline && (
             <tr>
               <td>Master{!a.baseline ? " of v" + prior?.version : ""}</td>
-              <td>{baseline.readiness}</td>
-              <td>{baseline.match ?? "—"}</td>
+              <td>
+                <Score value={baseline.readiness} />
+              </td>
+              <td>
+                <Score value={baseline.match} />
+              </td>
               <td>—</td>
             </tr>
           )}
           {versions.map((v, i) => (
             <tr key={i}>
               <td>{v.version ? "Word v" + v.version : v.name}</td>
-              <td>{v.analysis!.readiness}</td>
-              <td>{v.analysis!.match ?? "—"}</td>
-              <td>{v.coverage == null ? "—" : v.coverage + "%"}</td>
+              <td>
+                <Score value={v.analysis!.readiness} />
+              </td>
+              <td>
+                <Score value={v.analysis!.match} />
+              </td>
+              <td>
+                <Score value={v.coverage} unit="%" />
+              </td>
             </tr>
           ))}
         </tbody>

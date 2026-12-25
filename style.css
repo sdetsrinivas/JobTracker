@@ -826,7 +826,25 @@ dialog.ticket {
 }
 .ats-scores b {
   font-size: 16px;
-  color: #086e61;
+}
+.score {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score-green {
+  background: #d6f5df;
+  color: #116334;
+}
+.score-yellow {
+  background: #ffed9a;
+  color: #674900;
+}
+.score-red {
+  background: #ffe1df;
+  color: #952b27;
 }
 .ats-warning {
   color: #895113;

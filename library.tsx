@@ -1,3 +1,4 @@
+import { Score } from "./Score";
 import type { Contact, Messages } from "./discovery";
 import { useRef, useState, useEffect } from "react";
 import { Download, FileText, X, Upload } from "lucide-react";
@@ -139,7 +140,13 @@ export function Drafts({
             <Download />
             Word draft v{d.version}
             <i />
-            {d.score != null ? "Codex coverage " + d.score + "%" : "Unscored"}
+            {d.score != null ? (
+              <>
+                Codex coverage <Score value={d.score} unit="%" />
+              </>
+            ) : (
+              "Unscored"
+            )}
           </a>
           <small>
             Master · {masters.find((m) => m.id === d.master)?.label}
